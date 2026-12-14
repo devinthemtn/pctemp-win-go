@@ -1,0 +1,123 @@
+/* The window is transparent: only what is drawn here shows. Sizes are in
+   96-DPI pixels, which WebView2 scales with the display like the Rust version. */
+:root {
+    --bg: rgb(24, 24, 28);
+    --dim: rgb(150, 150, 160);
+    /* Close to the thin border Windows 11 draws round a small window. */
+    --row-border: rgb(60, 60, 66);
+    --rounded-border: rgb(72, 72, 82);
+    --shape-bg: #1a1b26;
+    --shape-stroke: #6d28d9; /* as in the kat* app icons */
+    --row-pad: 8px;
+    --row-gap: 8px;
+    --row-col: 70px;
+    --shape-gap: 4px;
+}
+
+html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: default;
+    /* Drag anywhere to move; right-click anywhere for the menu. */
+    --wails-draggable: drag;
+    --custom-contextmenu: pctemp;
+}
+
+#widget {
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    /* The Rust widget's window alpha: 235 of 255. */
+    opacity: 0.92;
+}
+
+/* ---------- single row and rounded rectangle ---------- */
+
+#widget.row, #widget.rounded {
+    display: flex;
+    gap: var(--row-gap);
+    padding: 0 calc(var(--row-pad) - 1px);
+    background: var(--bg);
+    border: 1px solid var(--row-border);
+    border-radius: 4px;
+}
+
+#widget.rounded {
+    border-color: var(--rounded-border);
+    border-radius: 11px;
+}
+
+.col {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    white-space: nowrap;
+}
+
+.col .label {
+    font-size: 12px;
+    color: var(--dim);
+}
+
+.col .value {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.col.lhm {
+    justify-content: center;
+}
+
+/* ---------- one outline per reading ---------- */
+
+#widget.shape {
+    display: flex;
+    gap: var(--shape-gap);
+}
+
+.cell {
+    position: relative;
+    flex: none;
+}
+
+.cell svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.cell path {
+    fill: var(--shape-bg);
+    stroke: var(--shape-stroke);
+    /* Clipped to the shape, so about half of it shows, as in the Rust version. */
+    stroke-width: 3px;
+    vector-effect: non-scaling-stroke;
+}
+
+.band {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    line-height: 1;
+}
+
+.band.label {
+    font-size: 8px;
+    color: var(--dim);
+}
+
+.band.value {
+    font-size: 11px;
+    font-weight: 600;
+}

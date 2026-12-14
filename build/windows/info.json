@@ -1,0 +1,15 @@
+{
+	"fixed": {
+		"file_version": "0.1.0"
+	},
+	"info": {
+		"0409": {
+			"ProductVersion": "0.1.0",
+			"CompanyName": "PC Temp",
+			"FileDescription": "PC Temp widget",
+			"LegalCopyright": "Copyright 2026 Thomas Koefod",
+			"ProductName": "PC Temp",
+			"Comments": "CPU and GPU temperature widget"
+		}
+	}
+}
