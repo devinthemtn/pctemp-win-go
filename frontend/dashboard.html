@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>PC Temp</title>
+</head>
+<body>
+<header class="top">
+    <span class="brand">PC Temp</span>
+    <span id="cpu-name" class="dim"></span>
+    <span class="spacer"></span>
+    <span id="clock" class="clock"></span>
+    <button id="mini-bar" type="button" title="Collapse to the mini bar">Mini bar</button>
+</header>
+<main class="grid">
+    <section class="box cpu">
+        <h2><span>cpu</span></h2>
+        <div class="cpu-body">
+            <div class="cpu-graph-wrap">
+                <div class="graph-head">
+                    <span class="big" id="cpu-total">--</span>
+                    <span class="dim">total load, last 2 min</span>
+                </div>
+                <canvas id="cpu-graph" aria-label="CPU load over the last two minutes"></canvas>
+            </div>
+            <div class="cpu-side">
+                <ul id="sensors" class="sensors"></ul>
+                <div id="cores" class="cores"></div>
+            </div>
+        </div>
+    </section>
+    <section class="box net">
+        <h2><span>net</span><span id="net-if" class="dim"></span></h2>
+        <div class="net-body">
+            <div class="net-stats">
+                <div class="net-side down">
+                    <div class="swatch"></div>
+                    <div>
+                        <div class="dim">Download</div>
+                        <div class="big" id="down-rate">--</div>
+                        <div class="dim small">peak <span id="down-peak"></span> · total <span id="down-total"></span></div>
+                    </div>
+                </div>
+                <div class="net-side up">
+                    <div class="swatch"></div>
+                    <div>
+                        <div class="dim">Upload</div>
+                        <div class="big" id="up-rate">--</div>
+                        <div class="dim small">peak <span id="up-peak"></span> · total <span id="up-total"></span></div>
+                    </div>
+                </div>
+            </div>
+            <canvas id="net-graph" aria-label="Network download and upload over the last two minutes"></canvas>
+        </div>
+    </section>
+    <section class="box procs">
+        <h2><span>proc</span><span id="proc-count" class="dim"></span></h2>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th data-key="pid" class="num">Pid</th>
+                    <th data-key="name">Program</th>
+                    <th data-key="cpu" class="num">Cpu%</th>
+                    <th data-key="mem" class="num">Mem</th>
+                    <th data-key="memPct" class="num">Mem%</th>
+                </tr>
+                </thead>
+                <tbody id="proc-rows"></tbody>
+            </table>
+        </div>
+    </section>
+</main>
+<div id="tip" class="tip" hidden></div>
+<script type="module" src="/src/dashboard.ts"></script>
+</body>
+</html>

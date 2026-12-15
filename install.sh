@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build PC Temp (Go/Wails) and install it for the current Windows user, from WSL.
 #
-#   ./install.sh            build, copy to %LOCALAPPDATA%\Programs\PcTempGo, start it
+#   ./install.sh            build, copy to %LOCALAPPDATA%\Programs\PcTempGo, add Start Menu
+#                           and Desktop shortcuts ("PC Temp (Go)"), start it
 #   ./install.sh --startup  also add a shortcut so it starts with Windows
 #
 # Also works for updating: a running copy from that folder is closed before it is
@@ -32,16 +33,22 @@ mkdir -p "$dest"
 cp "$exe" "$dest/"
 echo "Installed $win_exe"
 
-# 4. Optional: start with Windows (shortcut in the Startup folder).
-if (( startup )); then
+# 4. Shortcuts: Start Menu (so Windows search finds it) and Desktop, plus Startup if asked.
+#    The icon comes from the program itself (embedded from build/windows/icon.ico).
+shortcut() {  # shortcut <special folder> <description>
     powershell.exe -NoProfile -Command "
         \$s = (New-Object -ComObject WScript.Shell).CreateShortcut(
-            [Environment]::GetFolderPath('Startup') + '\\PC Temp (Go).lnk');
+            [Environment]::GetFolderPath('$1') + '\\PC Temp (Go).lnk');
         \$s.TargetPath = '$win_exe';
         \$s.WorkingDirectory = '$win_dir';
+        \$s.IconLocation = '$win_exe,0';
+        \$s.Description = 'CPU and GPU temperature widget';
         \$s.Save()"
-    echo "Added a startup shortcut."
-fi
+    echo "Added a $2 shortcut."
+}
+shortcut Programs 'Start Menu'
+shortcut Desktop Desktop
+if (( startup )); then shortcut Startup startup; fi
 
 # 5. Start it.
 powershell.exe -NoProfile -Command "Start-Process '$win_exe'" </dev/null >/dev/null 2>&1
