@@ -25,7 +25,8 @@ win_exe="$win_dir\\pctemp.exe"
 powershell.exe -NoProfile -Command "
     Get-Process pctemp -ErrorAction SilentlyContinue |
         Where-Object { \$_.Path -eq '$win_exe' } |
-        ForEach-Object { Write-Host 'Closing the running widget...'; \$_.CloseMainWindow() | Out-Null; if (-not \$_.WaitForExit(3000)) { \$_.Kill() } }"
+        ForEach-Object { Write-Host 'Closing the running widget...'; \$_.CloseMainWindow() | Out-Null; if (-not \$_.WaitForExit(3000)) { \$_.Kill() } }
+    exit 0"
 
 # 3. Copy it to %LOCALAPPDATA%\Programs\PcTempGo.
 dest="$(wslpath "$localappdata")/Programs/PcTempGo"
