@@ -1,6 +1,8 @@
-// PC Temp: a tiny borderless widget that shows CPU and GPU temperatures, and
-// optionally load, memory, disk, battery and network readings and the local
-// and UTC time, read from LibreHardwareMonitor's web server.
+// PC Temp: a dashboard of CPU, network and process graphs (in the spirit of
+// btop), and a tiny borderless "mini bar" that shows CPU and GPU temperatures
+// and optionally load, memory, disk, battery and network readings and the
+// local and UTC time. Temperatures come from LibreHardwareMonitor's web
+// server; CPU, network and processes from the OS.
 package main
 
 import (
@@ -15,6 +17,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
+	"pctemp/internal/dash"
 	"pctemp/internal/sensors"
 	"pctemp/internal/update"
 	"pctemp/internal/widget"
@@ -35,6 +38,8 @@ const refresh = 2 * time.Second
 func init() {
 	application.RegisterEvent[View](eventView)
 	application.RegisterEvent[string](eventReady)
+	application.RegisterEvent[dash.View](eventDashView)
+	application.RegisterEvent[string](eventDashAction)
 }
 
 func main() {
@@ -50,7 +55,7 @@ func main() {
 	a := newApp()
 	a.app = application.New(application.Options{
 		Name:        "PC Temp",
-		Description: "CPU and GPU temperature widget",
+		Description: "CPU, network and process monitor with a temperature mini bar",
 		Icon:        icon,
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -83,20 +88,30 @@ func main() {
 		URL: "/",
 	})
 
+	// Closing the mini bar (Alt+F4) quits, like its Exit.
+	a.win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if a.quitting.Load() {
+			return
+		}
+		e.Cancel()
+		a.quit()
+	})
+	a.newDashWindow()
 	a.buildMenu()
 
 	ctx, cancel := context.WithCancel(context.Background())
-	a.app.OnShutdown(cancel)
-	// The page asks for the view once it is listening. The first time, the
-	// native window surely exists (ApplicationStarted can come before it), so
-	// that is when the hidden window is placed, shown and fed readings.
+	a.app.OnShutdown(func() {
+		a.quitting.Store(true)
+		cancel()
+	})
+	go sensors.Poll(ctx, a.shared, port, refresh, a.refresh)
+	go a.runDashboard(ctx)
+	// The mini bar's page asks for the view once it is listening. The first
+	// time, the native window surely exists (ApplicationStarted can come
+	// before it), so that is when it can be placed and shown, if it is open.
 	var start sync.Once
 	a.app.Event.On(eventReady, func(*application.CustomEvent) {
-		start.Do(func() {
-			a.place()
-			a.win.Show()
-			go sensors.Poll(ctx, a.shared, port, refresh, a.refresh)
-		})
+		start.Do(a.barReady)
 		a.refresh()
 	})
 	a.win.OnWindowEvent(events.Common.WindowDidMove, func(*application.WindowEvent) { a.save() })

@@ -9,6 +9,16 @@ import type {} from "../github.com/wailsapp/wails/v3/internal/eventdata.js";
 import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 
 /**
+ * Name of the custom event "dash:action".
+ */
+export const DashAction = "dash:action";
+
+/**
+ * Name of the custom event "dash:view".
+ */
+export const DashView = "dash:view";
+
+/**
  * Name of the custom event "pctemp:ready".
  */
 export const PctempReady = "pctemp:ready";
