@@ -43,6 +43,8 @@ Tests (pure Go, run anywhere): `go test ./internal/...`
 
 `./install.sh` builds it, copies it to `%LOCALAPPDATA%\Programs\PcTempGo`, adds *PC Temp (Go)* shortcuts to the Start Menu and Desktop, and starts it; `./install.sh --startup` also adds a Startup shortcut. If LHM uses a port other than 8085, add it after the path in the shortcut: `...\pctemp.exe 9000`.
 
+PC Temp opens on the dashboard. To open on the mini bar instead, add `--mini` the same way: `...\pctemp.exe --mini` (or `...\pctemp.exe 9000 --mini`).
+
 To uninstall, delete the `PcTempGo` folder, its *PC Temp (Go)* shortcuts (Start Menu, Desktop, Startup), `%APPDATA%\PcTemp` (the saved settings, shared with the Rust version) and `%APPDATA%\pctemp.exe` (WebView2's cache).
 
 ## Set up LibreHardwareMonitor
@@ -77,7 +79,7 @@ Everything works as in the Rust version:
 
 ### Switching views
 
-Only one view shows at a time: the dashboard collapses into the mini bar, and the mini bar's *Open dashboard* expands it back. Closing either one quits PC Temp. PC Temp always opens on the mini bar; the dashboard comes back where you left it. Its bounds are saved in `%APPDATA%\PcTemp\dash.txt` (`pos.txt` keeps the Rust version's format).
+Only one view shows at a time: the dashboard collapses into the mini bar, and the mini bar's *Open dashboard* expands it back. Closing either one quits PC Temp. It opens on the dashboard (or the mini bar with `--mini`), and the dashboard comes back where you left it. Its bounds are saved in `%APPDATA%\PcTemp\dash.txt` (`pos.txt` keeps the Rust version's format).
 
 ### Differences from the Rust version
 
