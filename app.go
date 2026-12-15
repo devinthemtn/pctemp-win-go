@@ -59,15 +59,16 @@ type App struct {
 	updateItem *application.MenuItem
 }
 
-func newApp() *App {
+// newApp opens on the dashboard, or on the mini bar if mini is set.
+func newApp(mini bool) *App {
 	a := &App{shared: sensors.NewShared(), collector: dash.NewCollector(), topmost: true, style: widget.Row, shown: widget.DefaultShown}
 	if s, ok := loadSettings(); ok {
 		a.topmost, a.style, a.shown = s.Topmost, s.Style, s.Shown
 		a.saved = &s
 	}
-	// One view at a time, and PC Temp always opens on the mini bar; only the
+	// One view at a time, chosen by mini rather than by the last run; only the
 	// dashboard's saved bounds are used from dash.txt.
-	a.wins.dash, a.wins.bar, a.wins.dashSaved = false, true, loadDashSettings()
+	a.wins.dash, a.wins.bar, a.wins.dashSaved = !mini, mini, loadDashSettings()
 	return a
 }
 

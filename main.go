@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -43,16 +44,22 @@ func init() {
 }
 
 func main() {
-	// Optional first argument: LHM web server port (default 8085).
-	port := 8085
-	if len(os.Args) > 1 {
-		if p, err := strconv.Atoi(os.Args[1]); err == nil {
-			port = p
+	// Optional arguments, in any order: the LHM web server port (default
+	// 8085), and --mini to open on the mini bar instead of the dashboard.
+	port, mini := 8085, false
+	for _, arg := range os.Args[1:] {
+		switch strings.ToLower(strings.TrimLeft(arg, "-/")) {
+		case "mini", "m":
+			mini = true
+		default:
+			if p, err := strconv.Atoi(arg); err == nil {
+				port = p
+			}
 		}
 	}
 	update.CleanUpOld()
 
-	a := newApp()
+	a := newApp(mini)
 	a.app = application.New(application.Options{
 		Name:        "PC Temp",
 		Description: "CPU, network and process monitor with a temperature mini bar",
