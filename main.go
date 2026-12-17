@@ -47,6 +47,7 @@ func init() {
 }
 
 func main() {
+	logToFile()
 	// Optional arguments, in any order: the LHM web server port (default
 	// 8085), --mini to open on the mini bar instead of the dashboard, and
 	// --settings to open the dashboard with its settings panel open.
