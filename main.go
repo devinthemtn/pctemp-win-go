@@ -111,7 +111,7 @@ func main() {
 		a.quitting.Store(true)
 		cancel()
 	})
-	go sensors.Poll(ctx, a.shared, port, refresh, a.refresh)
+	go sensors.Run(ctx, a.shared, port, refresh, a.refresh)
 	go a.runDashboard(ctx)
 	// The mini bar's page asks for the view once it is listening. The first
 	// time, the native window surely exists (ApplicationStarted can come

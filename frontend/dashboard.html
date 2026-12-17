@@ -56,19 +56,46 @@
     </section>
     <section class="box procs">
         <h2><span>proc</span><span id="proc-count" class="dim"></span></h2>
-        <div class="table-wrap">
-            <table>
-                <thead>
-                <tr>
-                    <th data-key="pid" class="num">Pid</th>
-                    <th data-key="name">Program</th>
-                    <th data-key="cpu" class="num">Cpu%</th>
-                    <th data-key="mem" class="num">Mem</th>
-                    <th data-key="memPct" class="num">Mem%</th>
-                </tr>
-                </thead>
-                <tbody id="proc-rows"></tbody>
-            </table>
+        <button id="proc-expand" class="box-tool" type="button" title="Expand the process list (Esc to collapse)">Expand</button>
+        <div class="procs-body">
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                    <tr>
+                        <th data-key="pid" class="num">Pid</th>
+                        <th data-key="name">Program</th>
+                        <th data-key="cpu" class="num">Cpu%</th>
+                        <th data-key="mem" class="num">Mem</th>
+                        <th data-key="memPct" class="num">Mem%</th>
+                    </tr>
+                    </thead>
+                    <tbody id="proc-rows"></tbody>
+                </table>
+            </div>
+            <aside id="proc-detail" class="proc-detail" hidden>
+                <div class="detail-head">
+                    <span id="pd-name" class="pd-name"></span>
+                    <span id="pd-pid" class="dim"></span>
+                    <span class="spacer"></span>
+                    <button id="pd-close" type="button" title="Close (Esc)">✕</button>
+                </div>
+                <div class="pd-live">
+                    <span>cpu <b id="pd-cpu">--</b></span>
+                    <span>mem <b id="pd-mem">--</b></span>
+                    <span>threads <b id="pd-threads">--</b></span>
+                </div>
+                <dl class="pd-fields">
+                    <dt>Path</dt><dd id="pd-exe"></dd>
+                    <dt>Command</dt><dd id="pd-cmd"></dd>
+                    <dt>User</dt><dd id="pd-user"></dd>
+                    <dt>Parent</dt><dd id="pd-parent"></dd>
+                    <dt>Started</dt><dd id="pd-started"></dd>
+                </dl>
+                <div class="pd-actions">
+                    <button id="pd-kill" class="danger" type="button">End process</button>
+                    <span id="pd-status" class="dim small"></span>
+                </div>
+            </aside>
         </div>
     </section>
 </main>

@@ -264,9 +264,12 @@ func (a *App) buildMenu() {
 	m := application.NewContextMenu(menuName)
 	m.Add("Open dashboard").OnClick(func(*application.Context) { a.switchTo(false) })
 	m.AddSeparator()
-	m.Add("Start LibreHardwareMonitor").OnClick(func(*application.Context) { a.startLHM() })
-	m.Add("Locate LibreHardwareMonitor...").OnClick(func(*application.Context) { a.pickLHM() })
-	m.AddSeparator()
+	// Linux reads its own sensors; LHM is a Windows program.
+	if sensors.UsesLHM {
+		m.Add("Start LibreHardwareMonitor").OnClick(func(*application.Context) { a.startLHM() })
+		m.Add("Locate LibreHardwareMonitor...").OnClick(func(*application.Context) { a.pickLHM() })
+		m.AddSeparator()
+	}
 	m.AddCheckbox("Always on top", a.topmost).OnClick(func(ctx *application.Context) {
 		on := ctx.IsChecked()
 		a.mu.Lock()
@@ -308,7 +311,10 @@ func (a *App) buildMenu() {
 	}
 
 	m.AddSeparator()
-	a.updateItem = m.Add("Check for updates...").OnClick(func(*application.Context) { a.checkForUpdates() })
+	// Releases carry only the Windows pctemp.exe.
+	if sensors.UsesLHM {
+		a.updateItem = m.Add("Check for updates...").OnClick(func(*application.Context) { a.checkForUpdates() })
+	}
 	m.Add("Exit").OnClick(func(*application.Context) { a.quit() })
 	m.Update()
 	a.menu = m

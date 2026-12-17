@@ -2,20 +2,20 @@
 
 <img src="assets/pctemp.png" width="96" alt="PC Temp icon">
 
-A Windows system monitor with two views, one showing at a time:
+A Windows (and Linux) system monitor with two views, one showing at a time:
 
 - **Dashboard** (opens by default): an ordinary window with live graphs in the spirit of [btop](https://github.com/aristocratos/btop): CPU load (total and per core), network download and upload, and the busiest processes.
 - **Mini bar**: a tiny borderless widget that shows CPU and GPU temperatures, and optionally load, memory, disk, battery and network readings and the local and UTC time.
 
 The mini bar is a Go port of [pctemp-win](https://github.com/devinthemtn/pctemp-win) (Rust, Win32/GDI), built with [Wails v3](https://v3.wails.io). It looks and behaves the same, and reads and writes the same settings file, so you can switch between the two.
 
-Temperatures come from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (LHM) through its built-in web server (`http://localhost:8085/data.json`), so the app doesn't need admin rights or drivers. The dashboard's CPU, network and process figures come straight from Windows (through [gopsutil](https://github.com/shirou/gopsutil)), so they work without LHM.
+Temperatures come from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (LHM) through its built-in web server (`http://localhost:8085/data.json`), so the app doesn't need admin rights or drivers. The dashboard's CPU, network and process figures come straight from Windows (through [gopsutil](https://github.com/shirou/gopsutil)), so they work without LHM. On Linux there is no LHM: readings come from the kernel instead (see [Linux](#linux)).
 
 ## How it's put together
 
 | Part | What it does | Rust original |
 |---|---|---|
-| `internal/sensors` | Fetches and parses LHM's `data.json`, picks the CPU/GPU/disk/… sensors | `sensors.rs` |
+| `internal/sensors` | Fetches and parses LHM's `data.json`, picks the CPU/GPU/disk/… sensors; on Linux reads sysfs and `nvidia-smi` instead (`local.go`, `run_linux.go`) | `sensors.rs` |
 | `internal/dash` | Dashboard figures: CPU per core, network rates, top processes, 2-minute histories, `dash.txt` | – |
 | `internal/widget` | Metrics, colours, cell list, settings file, shape outlines, window sizes | `main.rs` (logic) |
 | `internal/update` | *Check for updates…*: GitHub release lookup, SHA-256 check, swap-in | `update.rs` |
@@ -47,6 +47,28 @@ PC Temp opens on the dashboard. To open on the mini bar instead, add `--mini` th
 
 To uninstall, delete the `PcTempGo` folder, its *PC Temp (Go)* shortcuts (Start Menu, Desktop, Startup), `%APPDATA%\PcTemp` (the saved settings, shared with the Rust version) and `%APPDATA%\pctemp.exe` (WebView2's cache).
 
+## Linux
+
+The same program builds for Linux. LibreHardwareMonitor doesn't exist there, so the readings come from the kernel, with no root needed:
+
+| Reading | Source |
+|---|---|
+| CPU temperature | hwmon (`/sys/class/hwmon`): `k10temp`/`zenpower` *Tctl* (AMD), `coretemp` *Package id 0* (Intel), else `cpu_thermal` (ARM boards) or `acpitz` |
+| GPU temperature and load | `amdgpu` hwmon and `gpu_busy_percent` (AMD); `nvidia-smi` if it's installed (NVIDIA) |
+| Disk temperature | `nvme` hwmon (*Composite*); SATA drives need the `drivetemp` module (`sudo modprobe drivetemp`) |
+| CPU load, memory, disk free (`/`), network | gopsutil |
+| Battery | `/sys/class/power_supply/BAT*` |
+
+A reading the PC doesn't have shows `--`. The LibreHardwareMonitor and *Check for updates…* menu items are left out on Linux (releases only carry `pctemp.exe`).
+
+**Build and install** on Linux itself, not WSL: `./install.sh` (or `./install.sh --startup` to also start it at login). It runs `wails3 build`, which needs Go, Node.js/npm, the `wails3` CLI, a C compiler and the GTK 3 and WebKitGTK 4.1 development files (Debian/Ubuntu: `sudo apt install build-essential libgtk-3-dev libwebkit2gtk-4.1-dev`). It installs `~/.local/bin/pctemp`, a *PC Temp* menu entry and its icon, and starts it.
+
+Run from WSL, `./install.sh` always does the Windows install instead: WSL has no real hardware sensors, so a Linux build there would show nothing useful.
+
+To uninstall: `~/.local/bin/pctemp`, `~/.local/share/applications/pctemp.desktop`, `~/.config/autostart/pctemp.desktop`, `~/.local/share/icons/hicolor/256x256/apps/pctemp.png` and the settings in `~/.config/PcTemp`.
+
+Under Wayland, the desktop decides where windows go, so the mini bar may not stay where you drag it or stay on top; under X11 it behaves as on Windows.
+
 ## Set up LibreHardwareMonitor
 
 1. Download [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases) and run it once as administrator.
@@ -60,7 +82,7 @@ To uninstall, delete the `PcTempGo` folder, its *PC Temp (Go)* shortcuts (Start 
 - Opens by default, at its last size and position.
 - **CPU**: total load over the last 2 minutes (green, then amber from 75%, red from 95%), every core's load, and LHM's CPU/GPU temperature, GPU load, memory, disk temperature and battery when LHM is running (otherwise a *Start LHM* button).
 - **Net**: download (blue) and upload (orange) of the busiest network adapter, on one scale, with current, peak and session totals.
-- **Proc**: the 60 busiest processes; click a column heading to sort. CPU% is a share of the whole machine, like btop.
+- **Proc**: the 60 busiest processes; click a column heading to sort. CPU% is a share of the whole machine, like btop. **Expand** (on the box's border) fills the window with the list; Esc goes back. Click a process for its path, command line, user, parent, threads and start time, and **End process** (click twice) to kill it. This app and system processes can't be ended; other users' processes need PC Temp to run as administrator (root on Linux).
 - Point at a graph to see the value at that moment.
 - **Mini bar** in the top-right collapses the dashboard into the mini bar.
 
