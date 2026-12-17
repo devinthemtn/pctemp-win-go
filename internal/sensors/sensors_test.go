@@ -158,3 +158,14 @@ func TestNotJSONOrEmptyIsNoData(t *testing.T) {
 		t.Error("expected nil")
 	}
 }
+
+func TestFastestFan(t *testing.T) {
+	r := pick([]sensor{
+		s("Fan #1", "/lpc/nct6798d/0/fan/0", 0),
+		s("Fan #2", "/lpc/nct6798d/0/fan/1", 1123),
+		s("GPU Fan", "/gpu-nvidia/0/fan/1", 1480),
+		s("GPU Fan", "/gpu-nvidia/0/control/0", 40),
+	})
+	eq(t, "fan", r.FanRPM, 1480)
+	none(t, "no fans", pick([]sensor{s("CPU Total", "/intelcpu/0/load/0", 8.5)}).FanRPM)
+}

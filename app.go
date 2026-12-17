@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -26,6 +27,10 @@ const (
 	eventView = "pctemp:view"
 	// eventReady is sent by the page once it listens for views.
 	eventReady = "pctemp:ready"
+	// eventDrag is sent by the page when the left button goes down on it.
+	eventDrag = "pctemp:drag"
+	// eventOpenDash is sent by the page on a double-click.
+	eventOpenDash = "pctemp:open-dashboard"
 	// menuName is the page's --custom-contextmenu.
 	menuName = "pctemp"
 	appTitle = "PC Temp"
@@ -48,6 +53,10 @@ type App struct {
 	topmost bool
 	style   widget.Style
 	shown   uint32
+	// openSettingsAtStart opens the settings panel once the dashboard loads.
+	openSettingsAtStart bool
+	// zones are the extra clocks, after the other readings.
+	zones []widget.Zone
 	// placed is set once the window is where it should be, so the moves made
 	// while placing it are not saved.
 	placed bool
@@ -57,6 +66,10 @@ type App struct {
 	updating   atomic.Bool
 	menu       *application.ContextMenu
 	updateItem *application.MenuItem
+	// The menu's setting items, kept in step with the dashboard's settings.
+	topItem    *application.MenuItem
+	showItems  []*application.MenuItem
+	styleItems map[widget.Style]*application.MenuItem
 }
 
 // newApp opens on the dashboard, or on the mini bar if mini is set.
@@ -65,6 +78,9 @@ func newApp(mini bool) *App {
 	if s, ok := loadSettings(); ok {
 		a.topmost, a.style, a.shown = s.Topmost, s.Style, s.Shown
 		a.saved = &s
+	}
+	if b, err := os.ReadFile(settingsFile("clocks.txt")); err == nil {
+		a.zones = widget.ParseZones(string(b))
 	}
 	// One view at a time, chosen by mini rather than by the last run; only the
 	// dashboard's saved bounds are used from dash.txt.
@@ -108,18 +124,28 @@ func writeSetting(name, text string) {
 	_ = os.WriteFile(path, []byte(text), 0o644)
 }
 
-// save writes the position (physical pixels, like the Rust version) and choices.
+// offScreen is the position saved before the mini bar has ever been placed:
+// no screen has it, so the next start puts the bar in its default spot.
+const offScreen = -32000
+
+// save writes the position (physical pixels, like the Rust version) and
+// choices, and the time zones. Until the mini bar has been placed, its
+// position is the one read at start, if any, so settings changed from the
+// dashboard are kept too.
 func (a *App) save() {
 	a.mu.Lock()
-	if !a.placed {
-		a.mu.Unlock()
-		return
-	}
-	s := widget.Settings{Topmost: a.topmost, Style: a.style, Shown: a.shown}
+	s := widget.Settings{X: offScreen, Y: offScreen, Topmost: a.topmost, Style: a.style, Shown: a.shown}
+	placed, saved := a.placed, a.saved
+	zones := widget.ZonesString(a.zones)
 	a.mu.Unlock()
-	b := a.win.PhysicalBounds()
-	s.X, s.Y = b.X, b.Y
+	if placed {
+		b := a.win.PhysicalBounds()
+		s.X, s.Y = b.X, b.Y
+	} else if saved != nil {
+		s.X, s.Y = saved.X, saved.Y
+	}
 	writeSetting("pos.txt", s.String())
+	writeSetting("clocks.txt", zones)
 }
 
 // ---------- placing and sizing ----------
@@ -161,8 +187,8 @@ func (a *App) fitSize() {
 	a.mu.Lock()
 	style, shown := a.style, a.shown
 	a.mu.Unlock()
-	// The clock only changes the text, not the size.
-	n := widget.CellCount(style, widget.Cells(shown, a.shared.Get(), widget.Clock{}))
+	// The clocks only change the text, not the size.
+	n := widget.CellCount(style, widget.Cells(shown, a.shared.Get(), a.clockNow()))
 	w, h := widget.WindowSize(style, n)
 	scale := 1.0
 	scr, err := a.win.GetScreen()
@@ -188,9 +214,13 @@ func (a *App) fitSize() {
 
 // View is everything the page needs to draw the widget.
 type View struct {
-	// row, rounded or shape
+	// row, rounded, edged or shape
 	Style string     `json:"style"`
 	Cells []CellView `json:"cells"`
+	// Set for the edged style: which ends (arrows, chevron, slants, tab) and
+	// how far they reach past the row, in pixels.
+	Edge string `json:"edge,omitempty"`
+	Cap  int    `json:"cap,omitempty"`
 	// Set for the shape style.
 	Shape *ShapeView `json:"shape,omitempty"`
 }
@@ -217,10 +247,17 @@ type ShapeView struct {
 	Value   widget.Box `json:"value"`
 }
 
-func clockNow() widget.Clock {
+func (a *App) clockNow() widget.Clock {
+	a.mu.Lock()
+	zones := a.zones
+	a.mu.Unlock()
 	now := time.Now()
 	u := now.UTC()
-	return widget.Clock{Local: now.Hour()*60 + now.Minute(), UTC: u.Hour()*60 + u.Minute()}
+	return widget.Clock{
+		Local: now.Hour()*60 + now.Minute(), UTC: u.Hour()*60 + u.Minute(),
+		Weekday: strings.ToUpper(now.Weekday().String()[:3]), Day: now.Day(),
+		Zones: widget.ZoneTimes(zones, now),
+	}
 }
 
 func (a *App) view() View {
@@ -231,6 +268,9 @@ func (a *App) view() View {
 	if style == widget.Rounded {
 		v.Style = "rounded"
 	}
+	if e := style.Edge(); e != "" {
+		v.Style, v.Edge, v.Cap = "edged", e, style.RowCap()
+	}
 	if o := style.Outline(); o != nil {
 		v.Style = "shape"
 		v.Shape = &ShapeView{
@@ -238,7 +278,7 @@ func (a *App) view() View {
 			Label: o.Label, Value: o.Value,
 		}
 	}
-	for _, c := range widget.Cells(shown, a.shared.Get(), clockNow()) {
+	for _, c := range widget.Cells(shown, a.shared.Get(), a.clockNow()) {
 		cv := CellView{Label: c.Label, Value: "--", Color: widget.FgDim.String(), Span: widget.RowSpan(c), LHM: c.Label == widget.LHMLabel}
 		if c.HasValue {
 			cv.Value, cv.Color = c.Value, c.Color.String()
@@ -270,45 +310,38 @@ func (a *App) buildMenu() {
 		m.Add("Locate LibreHardwareMonitor...").OnClick(func(*application.Context) { a.pickLHM() })
 		m.AddSeparator()
 	}
-	m.AddCheckbox("Always on top", a.topmost).OnClick(func(ctx *application.Context) {
-		on := ctx.IsChecked()
-		a.mu.Lock()
-		a.topmost = on
-		a.mu.Unlock()
-		a.win.SetAlwaysOnTop(on)
-		a.save()
+	a.topItem = m.AddCheckbox("Always on top", a.topmost).OnClick(func(ctx *application.Context) {
+		a.updateSettings(func(s *barSettings) { s.Topmost = ctx.IsChecked() })
 	})
 
 	show := m.AddSubmenu("Show")
+	a.showItems = nil
 	for _, metric := range widget.AllMetrics {
 		item := show.AddCheckbox(metric.MenuName(), a.shown&metric.Bit() != 0)
 		item.OnClick(func(*application.Context) {
-			a.mu.Lock()
-			now := a.shown ^ metric.Bit()
-			if now != 0 {
-				a.shown = now
-			}
-			a.mu.Unlock()
-			if now == 0 {
-				// Unticking the last reading is ignored, so the widget never goes blank.
-				item.SetChecked(true)
-				return
-			}
-			a.refresh()
-			a.save()
+			// Unticking the last reading is undone, so the widget never goes blank.
+			a.updateSettings(func(s *barSettings) { s.Shown ^= metric.Bit() })
 		})
+		a.showItems = append(a.showItems, item)
 	}
 
+	// The single-row looks, then the fancy shapes in a submenu of their own.
 	shapes := m.AddSubmenu("Shape")
-	for _, style := range widget.AllStyles {
-		shapes.AddRadio(style.MenuName(), style == a.style).OnClick(func(*application.Context) {
-			a.mu.Lock()
-			a.style = style
-			a.mu.Unlock()
-			a.refresh()
-			a.save()
-		})
+	a.styleItems = map[widget.Style]*application.MenuItem{}
+	addStyles := func(in *application.Menu, fancy bool) {
+		for _, style := range widget.AllStyles {
+			if style.Fancy() != fancy {
+				continue
+			}
+			a.styleItems[style] = in.AddRadio(style.MenuName(), style == a.style).OnClick(func(*application.Context) {
+				a.updateSettings(func(s *barSettings) { s.Style = style.ID() })
+			})
+		}
 	}
+	addStyles(shapes, false)
+	shapes.AddSeparator()
+	addStyles(shapes.AddSubmenu("Fancy shapes"), true)
+	m.Add("Settings...").OnClick(func(*application.Context) { a.openSettings() })
 
 	m.AddSeparator()
 	// Releases carry only the Windows pctemp.exe.

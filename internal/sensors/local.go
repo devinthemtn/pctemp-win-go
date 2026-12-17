@@ -162,7 +162,26 @@ func readSysfs(fsys fs.FS) Readings {
 		GPUTemp:  pickTemp(temps, gpuRules...),
 		GPULoad:  gpuBusy(fsys),
 		Battery:  battery(fsys),
+		FanRPM:   fanRPM(fsys),
 	}
+}
+
+// fanRPM is the fastest fan any hwmon chip reports, nil if none spins or
+// none is exposed (many laptops).
+func fanRPM(fsys fs.FS) *float64 {
+	var best *float64
+	for _, mon := range sortedDir(fsys, "class/hwmon") {
+		dir := path.Join("class/hwmon", mon)
+		for _, f := range sortedDir(fsys, dir) {
+			if !strings.HasPrefix(f, "fan") || !strings.HasSuffix(f, "_input") {
+				continue
+			}
+			if rpm, ok := readNum(fsys, path.Join(dir, f)); ok && rpm > 0 && (best == nil || rpm > *best) {
+				best = ptr(rpm)
+			}
+		}
+	}
+	return best
 }
 
 // parseNvidiaSMI reads the first GPU's temperature and load from

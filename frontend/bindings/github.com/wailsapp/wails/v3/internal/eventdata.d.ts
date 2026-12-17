@@ -16,7 +16,12 @@ declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
             "dash:action": string;
+            "dash:open-settings": string;
+            "dash:settings": main$0.settingsView;
+            "dash:settings-set": string;
             "dash:view": dash$0.View;
+            "pctemp:drag": string;
+            "pctemp:open-dashboard": string;
             "pctemp:ready": string;
             "pctemp:view": main$0.View;
         }
