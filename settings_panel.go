@@ -111,7 +111,9 @@ func (a *App) updateSettings(change func(*barSettings)) {
 	a.sendSettings()
 }
 
-// syncMenu ticks the menu's items to match the settings.
+// syncMenu ticks the menu's items to match the settings. SetChecked hands its
+// work to the GTK thread; Menu.Update must not be called here, because it
+// rebuilds the native menu on the calling goroutine (crashes GTK).
 func (a *App) syncMenu() {
 	s := a.barSettings()
 	if a.topItem != nil {
@@ -122,9 +124,6 @@ func (a *App) syncMenu() {
 	}
 	for style, item := range a.styleItems {
 		item.SetChecked(style.ID() == s.Style)
-	}
-	if a.menu != nil {
-		a.menu.Update()
 	}
 }
 
