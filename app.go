@@ -14,6 +14,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"pctemp/internal/dash"
 	"pctemp/internal/lhm"
 	"pctemp/internal/sensors"
 	"pctemp/internal/update"
@@ -30,11 +31,18 @@ const (
 	appTitle = "PC Temp"
 )
 
-// App is the widget's state, window and menu.
+// App is the app's state, its two windows (the mini bar and the dashboard)
+// and the mini bar's menu.
 type App struct {
-	app    *application.App
-	win    *application.WebviewWindow
-	shared *sensors.Shared
+	app *application.App
+	// win is the mini bar.
+	win       *application.WebviewWindow
+	dash      *application.WebviewWindow
+	shared    *sensors.Shared
+	collector *dash.Collector
+	wins      openWindows
+	// quitting lets the windows close for real rather than hide.
+	quitting atomic.Bool
 
 	mu      sync.Mutex
 	topmost bool
@@ -51,12 +59,16 @@ type App struct {
 	updateItem *application.MenuItem
 }
 
-func newApp() *App {
-	a := &App{shared: sensors.NewShared(), topmost: true, style: widget.Row, shown: widget.DefaultShown}
+// newApp opens on the dashboard, or on the mini bar if mini is set.
+func newApp(mini bool) *App {
+	a := &App{shared: sensors.NewShared(), collector: dash.NewCollector(), topmost: true, style: widget.Row, shown: widget.DefaultShown}
 	if s, ok := loadSettings(); ok {
 		a.topmost, a.style, a.shown = s.Topmost, s.Style, s.Shown
 		a.saved = &s
 	}
+	// One view at a time, chosen by mini rather than by the last run; only the
+	// dashboard's saved bounds are used from dash.txt.
+	a.wins.dash, a.wins.bar, a.wins.dashSaved = !mini, mini, loadDashSettings()
 	return a
 }
 
@@ -236,8 +248,12 @@ func (a *App) view() View {
 	return v
 }
 
-// refresh resizes the window if needed and sends the page a new view.
+// refresh resizes the mini bar if needed and sends its page a new view. A
+// hidden mini bar is left alone; showing it refreshes it.
 func (a *App) refresh() {
+	if !a.barVisible() {
+		return
+	}
 	a.fitSize()
 	a.app.Event.Emit(eventView, a.view())
 }
@@ -246,6 +262,8 @@ func (a *App) refresh() {
 
 func (a *App) buildMenu() {
 	m := application.NewContextMenu(menuName)
+	m.Add("Open dashboard").OnClick(func(*application.Context) { a.switchTo(false) })
+	m.AddSeparator()
 	m.Add("Start LibreHardwareMonitor").OnClick(func(*application.Context) { a.startLHM() })
 	m.Add("Locate LibreHardwareMonitor...").OnClick(func(*application.Context) { a.pickLHM() })
 	m.AddSeparator()
@@ -291,10 +309,7 @@ func (a *App) buildMenu() {
 
 	m.AddSeparator()
 	a.updateItem = m.Add("Check for updates...").OnClick(func(*application.Context) { a.checkForUpdates() })
-	m.Add("Exit").OnClick(func(*application.Context) {
-		a.save()
-		a.app.Quit()
-	})
+	m.Add("Exit").OnClick(func(*application.Context) { a.quit() })
 	m.Update()
 	a.menu = m
 }
@@ -310,8 +325,18 @@ func sentence(err error) string {
 	return s
 }
 
+// parent is the window dialogs belong to: whichever view is showing.
+func (a *App) parent() *application.WebviewWindow {
+	a.wins.mu.Lock()
+	defer a.wins.mu.Unlock()
+	if a.wins.dash || a.dash == nil {
+		return a.dash
+	}
+	return a.win
+}
+
 func (a *App) message(d *application.MessageDialog, text string) {
-	d.SetTitle(appTitle).SetMessage(text).AttachToWindow(a.win).Show()
+	d.SetTitle(appTitle).SetMessage(text).AttachToWindow(a.parent()).Show()
 }
 
 func (a *App) warn(text string) { a.message(a.app.Dialog.Warning(), text) }
@@ -324,7 +349,7 @@ func (a *App) pickLHM() (string, bool) {
 		SetTitle("Locate LibreHardwareMonitor.exe").
 		AddFilter("LibreHardwareMonitor", lhm.Exe).
 		AddFilter("Programs (*.exe)", "*.exe").
-		AttachToWindow(a.win).
+		AttachToWindow(a.parent()).
 		PromptForSingleSelection()
 	if err != nil || path == "" {
 		return "", false
@@ -392,5 +417,5 @@ func (a *App) checkForUpdates() {
 		a.warn(fmt.Sprintf("The update is installed, but it couldn't be started (%v). Start PC Temp again.", err))
 		return
 	}
-	a.app.Quit()
+	a.quit()
 }
