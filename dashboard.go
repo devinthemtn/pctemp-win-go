@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"os"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -15,8 +17,13 @@ import (
 const (
 	// eventDashView carries a dash.View to the dashboard page.
 	eventDashView = "dash:view"
-	// eventDashAction is sent by the dashboard page: ready, mini-bar, start-lhm.
+	// eventDashAction is sent by the dashboard page: ready, mini-bar, start-lhm,
+	// proc-info:<pid> and proc-kill:<pid>.
 	eventDashAction = "dash:action"
+	// eventProcInfo answers proc-info with a dash.ProcInfo.
+	eventProcInfo = "dash:proc-info"
+	// eventProcKilled answers proc-kill with a procKilled.
+	eventProcKilled = "dash:proc-killed"
 	// dashTick is how often the dashboard's graphs move.
 	dashTick = time.Second
 )
@@ -77,8 +84,43 @@ func (a *App) newDashWindow() {
 			a.switchTo(true)
 		case "start-lhm":
 			a.startLHM()
+		default:
+			a.procAction(e.Data)
 		}
 	})
+}
+
+// procKilled says how ending a process went; Error is empty on success.
+type procKilled struct {
+	PID   int32  `json:"pid"`
+	Error string `json:"error"`
+}
+
+// procAction handles the process table's requests: proc-info:<pid> for a
+// process's detail and proc-kill:<pid> to end it.
+func (a *App) procAction(data any) {
+	s, _ := data.(string)
+	verb, arg, ok := strings.Cut(s, ":")
+	if !ok {
+		return
+	}
+	n, err := strconv.ParseInt(arg, 10, 32)
+	if err != nil {
+		return
+	}
+	pid := int32(n)
+	switch verb {
+	case "proc-info":
+		go a.app.Event.Emit(eventProcInfo, dash.Info(pid))
+	case "proc-kill":
+		go func() {
+			res := procKilled{PID: pid}
+			if err := dash.Kill(pid); err != nil {
+				res.Error = err.Error()
+			}
+			a.app.Event.Emit(eventProcKilled, res)
+		}()
+	}
 }
 
 // dashReady runs each time the dashboard page loads (once, unless it reloads).

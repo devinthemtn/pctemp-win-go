@@ -1,8 +1,11 @@
 package dash
 
 import (
+	"os"
 	"reflect"
+	"runtime"
 	"testing"
+	"time"
 
 	"pctemp/internal/sensors"
 )
@@ -194,5 +197,37 @@ func TestSettings(t *testing.T) {
 		if again := ParseSettings(got.String()); again != got {
 			t.Errorf("round trip of %+v gave %+v", got, again)
 		}
+	}
+}
+
+func TestFormatDuration(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		-time.Second:                      "0s",
+		12 * time.Second:                  "12s",
+		4*time.Minute + 10*time.Second:    "4m 10s",
+		2*time.Hour + 5*time.Minute:       "2h 5m",
+		3*24*time.Hour + 4*time.Hour + 59: "3d 4h",
+	} {
+		if got := FormatDuration(d); got != want {
+			t.Errorf("FormatDuration(%v) = %q, want %q", d, got, want)
+		}
+	}
+}
+
+func TestKillable(t *testing.T) {
+	never := []int32{0, 1, int32(os.Getpid())}
+	if runtime.GOOS == "windows" {
+		never = append(never, 4) // System
+	}
+	for _, pid := range never {
+		if Killable(pid) {
+			t.Errorf("Killable(%d) = true", pid)
+		}
+	}
+	if err := Kill(int32(os.Getpid())); err != ErrNotKillable {
+		t.Errorf("Kill(self) = %v, want ErrNotKillable", err)
+	}
+	if info := Info(int32(os.Getpid())); info.Gone || info.Killable || info.Name == "" {
+		t.Errorf("Info(self) = %+v", info)
 	}
 }

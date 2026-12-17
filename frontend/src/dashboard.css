@@ -77,6 +77,13 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     grid-template-rows: minmax(0, 1fr) minmax(0, 1.15fr);
     grid-template-areas: "cpu cpu" "net procs";
 }
+/* The process list expanded to fill the window. */
+.grid.procs-big {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "procs";
+}
+.grid.procs-big .cpu, .grid.procs-big .net { display: none; }
 .cpu { grid-area: cpu; }
 .net { grid-area: net; }
 .procs { grid-area: procs; }
@@ -216,6 +223,70 @@ canvas {
 
 /* ---------- processes ---------- */
 
+/* A small button set into the top border, on the right. */
+.box-tool {
+    position: absolute;
+    top: -10px;
+    right: 12px;
+    padding: 0 8px;
+    font-size: 11px;
+    line-height: 16px;
+    background: var(--bg);
+}
+
+.procs-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+/* Expanded, the detail sits beside the table rather than under it. */
+.procs-big .procs-body { flex-direction: row; }
+.procs-big .proc-detail { width: 380px; flex: none; max-height: none; }
+
+.proc-detail {
+    max-height: 55%;
+    overflow-y: auto;
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.procs-big .proc-detail { border-top: none; border-left: 1px solid var(--border); padding: 0 0 0 12px; }
+.proc-detail[hidden] { display: none; }
+
+.detail-head { display: flex; align-items: baseline; gap: 10px; }
+.detail-head button { padding: 0 6px; font-size: 11px; }
+.pd-name { font-weight: 700; color: var(--title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-live { display: flex; gap: 18px; font-variant-numeric: tabular-nums; }
+.pd-live b { font-weight: 600; }
+
+.pd-fields {
+    margin: 0;
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 2px 12px;
+}
+.pd-fields dt { color: var(--dim); }
+.pd-fields dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    /* Paths and command lines are worth copying. */
+    user-select: text;
+    -webkit-user-select: text;
+    cursor: text;
+}
+.pd-fields dd:empty::before { content: "—"; color: var(--dim); }
+
+.pd-actions { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
+button.danger { border-color: #6b2a2a; color: #f5a09a; }
+button.danger:hover { border-color: var(--hot, #f55a50); }
+button.danger.armed { background: #f55a50; border-color: #f55a50; color: #fff; }
+button:disabled { opacity: 0.45; cursor: default; border-color: var(--border); }
+.pd-status-err { color: #f5a09a; }
+
 .table-wrap {
     flex: 1;
     min-height: 0;
@@ -257,7 +328,9 @@ th.sorted.asc::after { content: " ▴"; }
 .num { text-align: right; }
 th.num { text-align: right; }
 
+tbody tr { cursor: pointer; }
 tbody tr:hover { background: #1c1d28; }
+tbody tr.selected { background: #2a2346; }
 
 /* A thin bar under the CPU figure, growing leftwards from its right edge. */
 td.cpu-cell {
