@@ -9,6 +9,11 @@ interface NetSide {
     scale: number; scaleText: string; history: number[];
 }
 interface Proc { pid: number; name: string; cpu: number; mem: number; memPct: number; memText: string }
+interface ProcInfo {
+    pid: number; name: string; exe: string; cmdline: string; user: string; parent: string;
+    threads: number; started: string; uptime: string; killable: boolean; gone: boolean;
+}
+interface ProcKilled { pid: number; error: string }
 interface Sensor { label: string; value: string; color: string }
 interface View {
     cpu: { name: string; total: number; totalColor: string; history: number[]; cores: Core[] };
@@ -234,6 +239,8 @@ function renderProcs(procs: Proc[]) {
         tr.append(el("td", "num dim", String(p.pid)), el("td", undefined, p.name), cpu,
             el("td", "num", p.memText), el("td", "num dim", p.memPct.toFixed(1)));
         tr.title = p.name;
+        tr.classList.toggle("selected", p.pid === selected);
+        tr.onclick = () => select(p.pid === selected ? null : p.pid);
         return tr;
     }));
     document.querySelectorAll<HTMLElement>("th[data-key]").forEach((th) => {
@@ -253,6 +260,140 @@ document.querySelectorAll<HTMLElement>("th[data-key]").forEach((th) => {
         }
         if (last) renderProcs(last.procs);
     };
+});
+
+// ---------- process detail and ending a process ----------
+
+// The process picked in the table, its detail as Go last sent it, and when
+// that was asked for.
+let selected: number | null = null;
+let info: ProcInfo | null = null;
+let infoAsked = 0;
+// A kill button must be clicked twice: the first click arms it for a few seconds.
+let armTimer: number | undefined;
+// Processes ended from here, kept out of the table until Go's list drops them.
+const ended = new Set<number>();
+
+const detail = $("proc-detail");
+const killBtn = $<HTMLButtonElement>("pd-kill");
+
+function askInfo(pid: number) {
+    infoAsked = Date.now();
+    void Events.Emit("dash:action", `proc-info:${pid}`);
+}
+
+function disarm() {
+    clearTimeout(armTimer);
+    armTimer = undefined;
+    killBtn.classList.remove("armed");
+    killBtn.textContent = "End process";
+}
+
+function status(text: string, err = false) {
+    const s = $("pd-status");
+    s.textContent = text;
+    s.classList.toggle("pd-status-err", err);
+}
+
+function select(pid: number | null) {
+    selected = pid;
+    info = null;
+    disarm();
+    status("");
+    detail.hidden = pid === null;
+    if (pid !== null) {
+        const p = last?.procs.find((x) => x.pid === pid);
+        $("pd-name").textContent = p?.name ?? `pid ${pid}`;
+        $("pd-pid").textContent = `pid ${pid}`;
+        for (const id of ["pd-exe", "pd-cmd", "pd-user", "pd-parent", "pd-started"]) $(id).textContent = "";
+        $("pd-threads").textContent = "--";
+        killBtn.disabled = true;
+        askInfo(pid);
+    }
+    if (last) renderProcs(last.procs);
+    renderDetailLive();
+}
+
+/** The figures that change every view: CPU and memory, from the table's data. */
+function renderDetailLive() {
+    if (selected === null) return;
+    const p = last?.procs.find((x) => x.pid === selected);
+    $("pd-cpu").textContent = p ? `${p.cpu.toFixed(1)}%` : "--";
+    $("pd-mem").textContent = p ? `${p.memText} (${p.memPct.toFixed(1)}%)` : "--";
+    // Keep the detail fresh (uptime, threads) without asking every second.
+    if (!ended.has(selected) && Date.now() - infoAsked > 3000) askInfo(selected);
+}
+
+function renderInfo(pi: ProcInfo) {
+    if (pi.pid !== selected) return;
+    info = pi;
+    if (pi.name) $("pd-name").textContent = pi.name;
+    $("pd-exe").textContent = pi.exe;
+    $("pd-cmd").textContent = pi.cmdline;
+    $("pd-user").textContent = pi.user;
+    $("pd-parent").textContent = pi.parent;
+    $("pd-threads").textContent = pi.threads ? String(pi.threads) : "--";
+    $("pd-started").textContent = pi.started ? `${pi.started} (${pi.uptime} ago)` : "";
+    killBtn.disabled = !pi.killable || pi.gone || ended.has(pi.pid);
+    if (pi.gone) status("This process has exited.");
+    else if (!pi.killable && !ended.has(pi.pid)) status("PC Temp and system processes can't be ended here.");
+}
+
+killBtn.onclick = () => {
+    if (selected === null || killBtn.disabled) return;
+    if (armTimer === undefined) {
+        killBtn.classList.add("armed");
+        killBtn.textContent = "Click again to end";
+        armTimer = window.setTimeout(disarm, 3000);
+        return;
+    }
+    disarm();
+    killBtn.disabled = true;
+    status("Ending…");
+    void Events.Emit("dash:action", `proc-kill:${selected}`);
+};
+
+Events.On("dash:proc-info", (ev) => renderInfo(ev.data as ProcInfo));
+Events.On("dash:proc-killed", (ev) => {
+    const r = ev.data as ProcKilled;
+    if (!r.error) {
+        ended.add(r.pid);
+        if (last) {
+            last.procs = last.procs.filter((p) => p.pid !== r.pid);
+            renderProcs(last.procs);
+        }
+    }
+    if (r.pid !== selected) return;
+    if (r.error) {
+        status(r.error, true);
+        killBtn.disabled = !(info?.killable ?? false);
+    } else {
+        status(`Ended ${info?.name || `pid ${r.pid}`}.`);
+        renderDetailLive();
+    }
+});
+
+$("pd-close").onclick = () => select(null);
+
+// ---------- expanding the process list ----------
+
+const grid = document.querySelector<HTMLElement>(".grid")!;
+const expandBtn = $<HTMLButtonElement>("proc-expand");
+
+function expand(on: boolean) {
+    grid.classList.toggle("procs-big", on);
+    expandBtn.textContent = on ? "Collapse" : "Expand";
+    expandBtn.title = on ? "Back to the full dashboard (Esc)" : "Expand the process list (Esc to collapse)";
+    if (!on) requestAnimationFrame(draw);
+}
+
+expandBtn.onclick = () => expand(!grid.classList.contains("procs-big"));
+
+document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (armTimer !== undefined) disarm();
+    else if (selected !== null) select(null);
+    else if (grid.classList.contains("procs-big")) expand(false);
 });
 
 // ---------- hover: crosshair and tooltip ----------
@@ -346,6 +487,12 @@ function draw() {
 }
 
 function render(view: View) {
+    // Go may still list a process ended a moment ago; once it doesn't, forget it.
+    if (ended.size) {
+        const live = new Set(view.procs.map((p) => p.pid));
+        ended.forEach((pid) => { if (!live.has(pid)) ended.delete(pid); });
+        view.procs = view.procs.filter((p) => !ended.has(p.pid));
+    }
     last = view;
     $("cpu-name").textContent = view.cpu.name;
     const total = $("cpu-total");
@@ -356,6 +503,7 @@ function render(view: View) {
     renderCores(view.cpu.cores);
     renderNet(view.net);
     renderProcs(view.procs);
+    renderDetailLive();
     drawPointer();
 }
 
