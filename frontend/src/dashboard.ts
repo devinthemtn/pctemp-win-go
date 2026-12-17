@@ -391,7 +391,8 @@ expandBtn.onclick = () => expand(!grid.classList.contains("procs-big"));
 
 document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    if (armTimer !== undefined) disarm();
+    if (!panel.hidden) openSettings(false);
+    else if (armTimer !== undefined) disarm();
     else if (selected !== null) select(null);
     else if (grid.classList.contains("procs-big")) expand(false);
 });
@@ -510,6 +511,7 @@ function render(view: View) {
 function tick() {
     const d = new Date();
     $("clock").textContent = d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"});
+    renderZoneClocks(d);
 }
 tick();
 setInterval(tick, 1000);
@@ -521,6 +523,361 @@ new ResizeObserver(() => {
 
 $("mini-bar").onclick = () => void Events.Emit("dash:action", "mini-bar");
 
+// ---------- settings ----------
+
+interface Zone { zone: string; label: string }
+interface BarSettings { topmost: boolean; style: number; shown: number; zones: Zone[] }
+interface SettingsView extends BarSettings {
+    styles: { id: number; name: string; fancy: boolean }[];
+    metrics: { bit: number; name: string }[];
+    maxLabel: number;
+}
+
+let settings: SettingsView | null = null;
+const panel = $("settings");
+const gear = $<HTMLButtonElement>("settings-open");
+
+/** HH:MM, 24-hour, in the zone, like the mini bar's clocks. */
+function zoneTime(zone: string, d: Date): string {
+    try {
+        return d.toLocaleTimeString("en-GB", {timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
+    } catch {
+        return "--:--";
+    }
+}
+
+/** The zones' times in the top bar and, if it is open, the settings panel. */
+function renderZoneClocks(d = new Date()) {
+    const zones = settings?.zones ?? [];
+    const box = $("zones");
+    if (box.children.length !== zones.length) {
+        box.replaceChildren(...zones.map(() => {
+            const s = el("span");
+            s.append(el("span", "dim"), el("span"));
+            return s;
+        }));
+    }
+    zones.forEach((z, i) => {
+        const s = box.children[i] as HTMLElement;
+        s.title = z.zone;
+        s.children[0].textContent = z.label;
+        s.children[1].textContent = zoneTime(z.zone, d);
+    });
+    document.querySelectorAll<HTMLElement>(".zone-time[data-zone]").forEach((e) => {
+        e.textContent = zoneTime(e.dataset.zone!, d);
+    });
+}
+
+function sendSettings(change: (s: BarSettings) => void) {
+    if (!settings) return;
+    const s: BarSettings = {topmost: settings.topmost, style: settings.style, shown: settings.shown,
+        zones: settings.zones.map((z) => ({...z}))};
+    change(s);
+    // Keep the change here too, so a second change before Go answers (a label
+    // edited, then a button clicked) builds on it rather than undoing it.
+    Object.assign(settings, s);
+    void Events.Emit("dash:settings-set", JSON.stringify(s));
+}
+
+// Common zones, used if this WebView can't list them all.
+const COMMON_ZONES = [
+    "UTC", "America/Anchorage", "America/Los_Angeles", "America/Denver", "America/Phoenix", "America/Chicago",
+    "America/New_York", "America/Toronto", "America/Vancouver", "America/Mexico_City", "America/Bogota",
+    "America/Lima", "America/Santiago", "America/Sao_Paulo", "America/Argentina/Buenos_Aires", "America/Halifax",
+    "Pacific/Honolulu", "Atlantic/Reykjavik", "Europe/London", "Europe/Dublin", "Europe/Lisbon", "Europe/Paris",
+    "Europe/Berlin", "Europe/Madrid", "Europe/Rome", "Europe/Amsterdam", "Europe/Stockholm", "Europe/Oslo",
+    "Europe/Warsaw", "Europe/Athens", "Europe/Helsinki", "Europe/Istanbul", "Europe/Kyiv", "Europe/Moscow",
+    "Africa/Cairo", "Africa/Lagos", "Africa/Johannesburg", "Africa/Nairobi", "Asia/Dubai", "Asia/Karachi",
+    "Asia/Kolkata", "Asia/Dhaka", "Asia/Bangkok", "Asia/Jakarta", "Asia/Singapore", "Asia/Hong_Kong",
+    "Asia/Shanghai", "Asia/Taipei", "Asia/Manila", "Asia/Seoul", "Asia/Tokyo", "Australia/Perth",
+    "Australia/Adelaide", "Australia/Brisbane", "Australia/Sydney", "Australia/Melbourne", "Pacific/Auckland",
+];
+
+// Every IANA zone this WebView knows, for the search, with the common ones
+// added: some engines list only older names (Asia/Calcutta for Asia/Kolkata).
+const zoneNames: string[] = (() => {
+    let all: string[] = [];
+    try {
+        all = (Intl as unknown as { supportedValuesOf(k: string): string[] }).supportedValuesOf("timeZone");
+    } catch { /* only the common ones, then */ }
+    return Array.from(new Set(COMMON_ZONES.concat(all)));
+})();
+
+// Everyday names for zones, so "Pacific" or "IST" finds one.
+const ZONE_ALIASES: Record<string, string> = {
+    "pacific": "America/Los_Angeles", "pst": "America/Los_Angeles", "pdt": "America/Los_Angeles",
+    "mountain": "America/Denver", "mst": "America/Denver", "mdt": "America/Denver",
+    "central": "America/Chicago", "cst": "America/Chicago", "cdt": "America/Chicago",
+    "eastern": "America/New_York", "est": "America/New_York", "edt": "America/New_York",
+    "alaska": "America/Anchorage", "hawaii": "Pacific/Honolulu", "atlantic": "America/Halifax",
+    "gmt": "UTC", "zulu": "UTC", "bst": "Europe/London", "uk": "Europe/London",
+    "cet": "Europe/Paris", "cest": "Europe/Paris", "eet": "Europe/Athens",
+    "ist": "Asia/Kolkata", "india": "Asia/Kolkata", "jst": "Asia/Tokyo", "japan": "Asia/Tokyo",
+    "kst": "Asia/Seoul", "korea": "Asia/Seoul", "china": "Asia/Shanghai", "beijing": "Asia/Shanghai",
+    "aest": "Australia/Sydney", "awst": "Australia/Perth", "nzst": "Pacific/Auckland",
+    "san francisco": "America/Los_Angeles", "seattle": "America/Los_Angeles", "boston": "America/New_York",
+    "washington": "America/New_York", "miami": "America/New_York", "dallas": "America/Chicago",
+    "houston": "America/Chicago", "salt lake city": "America/Denver", "mumbai": "Asia/Kolkata",
+    "delhi": "Asia/Kolkata", "new delhi": "Asia/Kolkata", "osaka": "Asia/Tokyo",
+};
+
+/** A zone's name as people read it: Asia/Ho_Chi_Minh is "Asia / Ho Chi Minh". */
+const readable = (zone: string) => zone.replace(/_/g, " ").replace(/\//g, " / ");
+const norm = (s: string) => s.trim().toLowerCase().replace(/[_/]+/g, " ").replace(/\s+/g, " ");
+
+const allZonesSorted = [...zoneNames].sort((a, b) => a.localeCompare(b));
+
+/** The zones matching the search, best first: aliases, then cities that
+ *  start with it, then anything containing it. An empty search gives them all, A to Z. */
+function searchZones(text: string, max = Infinity): string[] {
+    const q = norm(text);
+    if (!q) return allZonesSorted.slice(0, max);
+    const scored: [number, string][] = [];
+    const seen = new Set<string>();
+    const add = (score: number, zone: string) => {
+        if (!seen.has(zone)) {
+            seen.add(zone);
+            scored.push([score, zone]);
+        }
+    };
+    for (const [alias, zone] of Object.entries(ZONE_ALIASES)) {
+        if (alias === q) add(0, zone);
+        else if (q.length >= 3 && alias.startsWith(q)) add(3, zone);
+    }
+    for (const zone of zoneNames) {
+        const full = norm(zone), city = norm(zone.split("/").pop() ?? zone);
+        if (full === q || city === q) add(1, zone);
+        else if (city.startsWith(q)) add(2, zone);
+        else if (full.includes(q)) add(4, zone);
+    }
+    return scored.sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1])).slice(0, max).map(([, z]) => z);
+}
+
+/** Go's DefaultZoneLabel: a city's initials (New York: NY), or a one-word city's first three letters. */
+function defaultLabel(zone: string, max: number): string {
+    const words = (zone.split("/").pop() ?? zone).split(/[_-]/).filter(Boolean);
+    const label = words.length > 1 ? words.map((w) => w[0]).join("") : (words[0] ?? "").slice(0, 3);
+    return label.toUpperCase().slice(0, max);
+}
+
+function zoneStatus(text: string) {
+    $("zone-status").textContent = text;
+}
+
+function zoneError(text: string) {
+    const e = $("zone-error");
+    e.textContent = text;
+    e.hidden = !text;
+}
+
+function renderSettings() {
+    const s = settings;
+    if (!s) return;
+    $<HTMLInputElement>("set-topmost").checked = s.topmost;
+    const style = $<HTMLSelectElement>("set-style");
+    if (style.options.length !== s.styles.length) {
+        // The single-row looks, then the fancy shapes, as in the right-click menu.
+        const group = (label: string, fancy: boolean) => {
+            const g = document.createElement("optgroup");
+            g.label = label;
+            g.append(...s.styles.filter((o) => o.fancy === fancy).map((o) => {
+                const opt = document.createElement("option");
+                opt.value = String(o.id);
+                opt.textContent = o.name;
+                return opt;
+            }));
+            return g;
+        };
+        style.replaceChildren(group("Single row", false), group("Fancy shapes", true));
+    }
+    style.value = String(s.style);
+    $("set-metrics").replaceChildren(...s.metrics.map((m) => {
+        const label = el("label", "check");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = (s.shown & m.bit) !== 0;
+        box.onchange = () => sendSettings((n) => { n.shown = box.checked ? n.shown | m.bit : n.shown & ~m.bit; });
+        label.append(box, el("span", undefined, m.name));
+        return label;
+    }));
+    $("set-maxlabel").textContent = String(s.maxLabel);
+    $("zone-count").textContent = `(${s.zones.length})`;
+    if (dropdownOpen()) renderZoneResults();
+
+    // Leave the zone list alone while one of its labels is being typed in
+    // (but not when one of its buttons was just clicked, which has focus too).
+    const list = $("set-zones");
+    const focused = document.activeElement;
+    if (focused instanceof HTMLInputElement && list.contains(focused)) return;
+    const now = new Date();
+    list.replaceChildren(...s.zones.map((z, i) => {
+        const li = el("li");
+        const input = document.createElement("input");
+        input.value = z.label;
+        input.maxLength = s.maxLabel;
+        input.setAttribute("aria-label", `Label for ${z.zone}`);
+        input.onchange = () => sendSettings((n) => { n.zones[i].label = input.value; });
+        input.onkeydown = (e) => { if (e.key === "Enter") input.blur(); };
+        const time = el("span", "zone-time dim", zoneTime(z.zone, now));
+        time.dataset.zone = z.zone;
+        const tools = el("span", "zone-tools");
+        const btn = (text: string, title: string, disabled: boolean, act: (zones: Zone[]) => void) => {
+            const b = el("button", undefined, text) as HTMLButtonElement;
+            b.type = "button";
+            b.title = title;
+            b.setAttribute("aria-label", title);
+            b.disabled = disabled;
+            b.onclick = () => sendSettings((n) => act(n.zones));
+            return b;
+        };
+        tools.append(
+            btn("↑", "Move up", i === 0, (zs) => zs.splice(i - 1, 0, ...zs.splice(i, 1))),
+            btn("↓", "Move down", i === s.zones.length - 1, (zs) => zs.splice(i + 1, 0, ...zs.splice(i, 1))),
+            btn("✕", `Remove ${z.zone}`, false, (zs) => zs.splice(i, 1)),
+        );
+        const name = el("span", "zone-name", z.zone);
+        name.title = z.zone;
+        li.append(input, name, time, tools);
+        return li;
+    }));
+}
+
+function openSettings(on: boolean) {
+    panel.hidden = !on;
+    gear.setAttribute("aria-expanded", String(on));
+    if (on) {
+        void Events.Emit("dash:action", "settings");
+        renderSettings();
+        $<HTMLInputElement>("set-topmost").focus();
+    } else {
+        zoneError("");
+        gear.focus();
+    }
+}
+
+gear.onclick = () => openSettings(panel.hidden);
+$("settings-close").onclick = () => openSettings(false);
+// A click on the dimmed dashboard, outside the panel, closes it.
+panel.addEventListener("mousedown", (e) => { if (e.target === panel) openSettings(false); });
+$<HTMLInputElement>("set-topmost").onchange = (e) =>
+    sendSettings((n) => { n.topmost = (e.target as HTMLInputElement).checked; });
+$<HTMLSelectElement>("set-style").onchange = (e) =>
+    sendSettings((n) => { n.style = Number((e.target as HTMLSelectElement).value); });
+
+const zoneInput = $<HTMLInputElement>("zone-input");
+const zoneResults = $("zone-results");
+
+function addZone(zone: string) {
+    if (!settings) {
+        zoneError("The settings haven't loaded yet. Close this panel and open it again.");
+        return;
+    }
+    settings.zones ??= [];
+    if (settings.zones.some((z) => z.zone === zone)) {
+        zoneError(`${readable(zone)} is already in your list.`);
+        return;
+    }
+    const label = defaultLabel(zone, settings.maxLabel);
+    zoneError("");
+    zoneStatus(`Added ${readable(zone)} as ${label}. It's on the mini bar now.`);
+    zoneInput.value = "";
+    closeDropdown();
+    sendSettings((n) => n.zones.push({zone, label}));
+}
+
+// The dropdown under the search box: every zone at first, fewer as you type.
+let matches: string[] = [];
+let active = 0;
+
+function dropdownOpen(): boolean {
+    return !zoneResults.hidden;
+}
+
+function closeDropdown() {
+    zoneResults.hidden = true;
+    zoneInput.setAttribute("aria-expanded", "false");
+}
+
+function openDropdown() {
+    zoneResults.hidden = false;
+    zoneInput.setAttribute("aria-expanded", "true");
+    renderZoneResults();
+}
+
+function setActive(i: number) {
+    if (matches.length === 0) return;
+    active = Math.max(0, Math.min(i, matches.length - 1));
+    zoneResults.querySelectorAll(".zone-result").forEach((e, j) => e.classList.toggle("active", j === active));
+    zoneResults.children[active]?.scrollIntoView({block: "nearest"});
+}
+
+/** Fills the dropdown with the search's matches, each with its time now. */
+function renderZoneResults() {
+    const q = zoneInput.value;
+    matches = searchZones(q);
+    const have = new Set((settings?.zones ?? []).map((z) => z.zone));
+    // Start on the first zone not already added.
+    active = Math.max(0, matches.findIndex((z) => !have.has(z)));
+    zoneError(q.trim() && matches.length === 0 ? `No time zone matches "${q.trim()}". Try a city such as Denver or a name such as Pacific.` : "");
+    if (!dropdownOpen()) return;
+    const now = new Date();
+    zoneResults.replaceChildren(...matches.map((zone, i) => {
+        const li = el("li", "zone-result");
+        li.setAttribute("role", "option");
+        const added = have.has(zone);
+        li.classList.toggle("added", added);
+        li.classList.toggle("active", i === active);
+        li.setAttribute("aria-disabled", String(added));
+        li.append(el("span", "zone-name", readable(zone)), el("span", "dim", added ? "added" : zoneTime(zone, now)));
+        li.title = added ? `${zone} is already in your list` : `Add ${zone}`;
+        // mousedown, so the search box keeps focus and the dropdown stays open.
+        li.addEventListener("mousedown", (e) => {
+            e.preventDefault();
+            if (!added) addZone(zone);
+        });
+        li.addEventListener("mousemove", () => { if (active !== i) setActive(i); });
+        return li;
+    }));
+    if (matches.length === 0) zoneResults.append(el("li", "zone-none dim", "No matches"));
+}
+
+zoneInput.addEventListener("focus", openDropdown);
+zoneInput.addEventListener("click", () => { if (!dropdownOpen()) openDropdown(); });
+zoneInput.addEventListener("blur", closeDropdown);
+zoneInput.addEventListener("input", () => {
+    zoneStatus("");
+    if (!dropdownOpen()) openDropdown();
+    else renderZoneResults();
+    zoneResults.scrollTop = 0;
+});
+zoneInput.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (!dropdownOpen()) openDropdown();
+        else setActive(active + (e.key === "ArrowDown" ? 1 : -1));
+    } else if (e.key === "Escape" && (dropdownOpen() || zoneInput.value)) {
+        // Esc closes the dropdown (and clears the search) first; another Esc closes the panel.
+        e.stopPropagation();
+        if (dropdownOpen()) closeDropdown();
+        else zoneInput.value = "";
+    }
+});
+// Enter adds the highlighted zone.
+$<HTMLFormElement>("zone-add").onsubmit = (e) => {
+    e.preventDefault();
+    const zone = matches[active];
+    if (zone && !(settings?.zones ?? []).some((z) => z.zone === zone)) addZone(zone);
+};
+
+Events.On("dash:settings", (ev) => {
+    settings = ev.data as SettingsView;
+    settings.zones ??= [];
+    renderSettings();
+    renderZoneClocks();
+});
+Events.On("dash:open-settings", () => openSettings(true));
+
 Events.On("dash:view", (ev) => render(ev.data as View));
-// Ask for the first view now that we're listening.
+// Ask for the first view and the settings (for the top bar's time zones) now that we're listening.
 void Events.Emit("dash:action", "ready");
+void Events.Emit("dash:action", "settings");

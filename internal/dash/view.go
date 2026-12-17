@@ -64,7 +64,7 @@ type SensorView struct {
 
 // sensorMetrics are the LHM readings the CPU panel lists, when the PC has them.
 var sensorMetrics = []widget.Metric{
-	widget.CPUTemp, widget.GPUTemp, widget.GPULoad, widget.MemUsed, widget.DiskTemp, widget.Battery,
+	widget.CPUTemp, widget.GPUTemp, widget.GPULoad, widget.MemUsed, widget.DiskTemp, widget.Battery, widget.FanSpeed,
 }
 
 // Sensors lists the LHM readings this PC has; the CPU temperature always shows,

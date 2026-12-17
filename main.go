@@ -39,18 +39,24 @@ const refresh = 2 * time.Second
 func init() {
 	application.RegisterEvent[View](eventView)
 	application.RegisterEvent[string](eventReady)
+	application.RegisterEvent[string](eventDrag)
+	application.RegisterEvent[string](eventOpenDash)
+	registerSettingsEvents()
 	application.RegisterEvent[dash.View](eventDashView)
 	application.RegisterEvent[string](eventDashAction)
 }
 
 func main() {
 	// Optional arguments, in any order: the LHM web server port (default
-	// 8085), and --mini to open on the mini bar instead of the dashboard.
-	port, mini := 8085, false
+	// 8085), --mini to open on the mini bar instead of the dashboard, and
+	// --settings to open the dashboard with its settings panel open.
+	port, mini, settings := 8085, false, false
 	for _, arg := range os.Args[1:] {
 		switch strings.ToLower(strings.TrimLeft(arg, "-/")) {
 		case "mini", "m":
 			mini = true
+		case "settings":
+			settings = true
 		default:
 			if p, err := strconv.Atoi(arg); err == nil {
 				port = p
@@ -59,7 +65,8 @@ func main() {
 	}
 	update.CleanUpOld()
 
-	a := newApp(mini)
+	a := newApp(mini && !settings)
+	a.openSettingsAtStart = settings
 	a.app = application.New(application.Options{
 		Name:        "PC Temp",
 		Description: "CPU, network and process monitor with a temperature mini bar",
@@ -121,6 +128,9 @@ func main() {
 		start.Do(a.barReady)
 		a.refresh()
 	})
+	a.app.Event.On(eventDrag, func(*application.CustomEvent) { startBarDrag(a.win, a.save) })
+	a.app.Event.On(eventSettingsSet, func(e *application.CustomEvent) { a.setSettings(e.Data) })
+	a.app.Event.On(eventOpenDash, func(*application.CustomEvent) { a.switchTo(false) })
 	a.win.OnWindowEvent(events.Common.WindowDidMove, func(*application.WindowEvent) { a.save() })
 	a.win.OnWindowEvent(events.Common.WindowDPIChanged, func(*application.WindowEvent) { a.refresh() })
 

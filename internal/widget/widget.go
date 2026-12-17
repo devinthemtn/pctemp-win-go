@@ -83,6 +83,9 @@ const (
 	NetDown
 	LocalTime
 	UTCTime
+	// DateMetric shows the weekday as its label and the day of the month.
+	DateMetric
+	FanSpeed
 	metricCount
 )
 
@@ -103,7 +106,7 @@ func (m Metric) Bit() uint32 { return 1 << uint(m) }
 
 // Label is short, so it fits in the smallest shape.
 func (m Metric) Label() string {
-	return [...]string{"CPU", "GPU", "LOAD", "GPU%", "RAM", "FREE", "DISK", "BAT", "NET", "TIME", "UTC"}[m]
+	return [...]string{"CPU", "GPU", "LOAD", "GPU%", "RAM", "FREE", "DISK", "BAT", "NET", "TIME", "UTC", "DATE", "FAN"}[m]
 }
 
 // MenuName is the Show menu's text for the metric.
@@ -111,7 +114,7 @@ func (m Metric) MenuName() string {
 	return [...]string{
 		"CPU temperature", "GPU temperature", "CPU load", "GPU load", "Memory used",
 		"Disk free space", "Disk temperature", "Battery charge", "Network download",
-		"Current time", "UTC time",
+		"Current time", "UTC time", "Date", "Fan speed",
 	}[m]
 }
 
@@ -135,12 +138,21 @@ func (m Metric) reading(r *sensors.Readings) *float64 {
 		return r.Battery
 	case NetDown:
 		return r.NetDown
+	case FanSpeed:
+		return r.FanRPM
 	}
 	return nil
 }
 
-// Clock is the time of day, local and UTC, in minutes since midnight.
-type Clock struct{ Local, UTC int }
+// Clock is the time of day, local and UTC, in minutes since midnight, the
+// local date for the Date reading (weekday as THU, day of the month), and the
+// extra time zones' times, which come after every other reading.
+type Clock struct {
+	Local, UTC int
+	Weekday    string
+	Day        int
+	Zones      []ZoneTime
+}
 
 // minutes is the time for the clocks, which don't come from LHM.
 func (m Metric) minutes(c Clock) (int, bool) {
@@ -179,6 +191,8 @@ func (m Metric) Display(v float64, r *sensors.Readings) (string, RGB) {
 		return FormatGB(v), color
 	case NetDown:
 		return FormatSpeed(v), FgPlain
+	case FanSpeed:
+		return FormatRPM(v), FgPlain
 	}
 	return FormatClock(int(v)), FgPlain
 }
@@ -186,6 +200,14 @@ func (m Metric) Display(v float64, r *sensors.Readings) (string, RGB) {
 // FormatClock gives a 24-hour 09:05.
 func FormatClock(minutes int) string {
 	return fmt.Sprintf("%02d:%02d", minutes/60%24, minutes%60)
+}
+
+// FormatRPM gives a fan speed as 850, 1234, 12k.
+func FormatRPM(rpm float64) string {
+	if rpm < 9999.5 {
+		return fmt.Sprintf("%.0f", rpm)
+	}
+	return fmt.Sprintf("%.0fk", rpm/1000)
 }
 
 // FormatGB gives 3.4G, 34G, 1.2T.
@@ -239,6 +261,15 @@ func Cells(shown uint32, state *sensors.Readings, clock Clock) []Cell {
 		out = append(out, Cell{Label: LHMLabel})
 	}
 	for _, m := range ticked {
+		if m == DateMetric {
+			// Like the clocks, it needs no sensor.
+			label := clock.Weekday
+			if label == "" {
+				label = m.Label()
+			}
+			out = append(out, Cell{label, true, fmt.Sprintf("%d", clock.Day), FgPlain})
+			continue
+		}
 		if min, ok := m.minutes(clock); ok {
 			text, color := m.Display(float64(min), state)
 			out = append(out, Cell{m.Label(), true, text, color})
@@ -253,6 +284,9 @@ func Cells(shown uint32, state *sensors.Readings, clock Clock) []Cell {
 		} else if m == CPUTemp {
 			out = append(out, Cell{Label: m.Label()})
 		}
+	}
+	for _, z := range clock.Zones {
+		out = append(out, Cell{z.Label, true, FormatClock(z.Minutes), FgPlain})
 	}
 	if len(out) == 0 {
 		first := CPUTemp

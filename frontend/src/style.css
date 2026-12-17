@@ -53,6 +53,33 @@ html, body {
     border-radius: 11px;
 }
 
+/* The row with shaped ends: the outline is an SVG behind the columns, and the
+   ends' reach (--row-cap) is added to the padding. */
+#widget.edged {
+    position: relative;
+    padding: 0 calc(var(--row-pad) + var(--row-cap));
+    background: none;
+    border: none;
+    border-radius: 0;
+}
+
+#widget.edged > svg.edge {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
+}
+
+#widget.edged polygon {
+    fill: var(--bg);
+    stroke: var(--rounded-border);
+    stroke-width: 1px;
+    stroke-linejoin: round;
+}
+
+#widget.edged > .col { position: relative; }
+
 .col {
     flex: none;
     display: flex;

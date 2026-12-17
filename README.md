@@ -43,7 +43,7 @@ Tests (pure Go, run anywhere): `go test ./internal/...`
 
 `./install.sh` builds it, copies it to `%LOCALAPPDATA%\Programs\PcTempGo`, adds *PC Temp (Go)* shortcuts to the Start Menu and Desktop, and starts it; `./install.sh --startup` also adds a Startup shortcut. If LHM uses a port other than 8085, add it after the path in the shortcut: `...\pctemp.exe 9000`.
 
-PC Temp opens on the dashboard. To open on the mini bar instead, add `--mini` the same way: `...\pctemp.exe --mini` (or `...\pctemp.exe 9000 --mini`).
+PC Temp opens on the dashboard. To open on the mini bar instead, add `--mini` the same way: `...\pctemp.exe --mini` (or `...\pctemp.exe 9000 --mini`); `--settings` opens the dashboard with its settings panel open.
 
 To uninstall, delete the `PcTempGo` folder, its *PC Temp (Go)* shortcuts (Start Menu, Desktop, Startup), `%APPDATA%\PcTemp` (the saved settings, shared with the Rust version) and `%APPDATA%\pctemp.exe` (WebView2's cache).
 
@@ -58,16 +58,17 @@ The same program builds for Linux. LibreHardwareMonitor doesn't exist there, so 
 | Disk temperature | `nvme` hwmon (*Composite*); SATA drives need the `drivetemp` module (`sudo modprobe drivetemp`) |
 | CPU load, memory, disk free (`/`), network | gopsutil |
 | Battery | `/sys/class/power_supply/BAT*` |
+| Fan speed | hwmon `fan*_input`, the fastest fan (many laptops expose none) |
 
 A reading the PC doesn't have shows `--`. The LibreHardwareMonitor and *Check for updates…* menu items are left out on Linux (releases only carry `pctemp.exe`).
 
-**Build and install** on Linux itself, not WSL: `./install.sh` (or `./install.sh --startup` to also start it at login). It runs `wails3 build`, which needs Go, Node.js/npm, the `wails3` CLI, a C compiler and the GTK 3 and WebKitGTK 4.1 development files (Debian/Ubuntu: `sudo apt install build-essential libgtk-3-dev libwebkit2gtk-4.1-dev`). It installs `~/.local/bin/pctemp`, a *PC Temp* menu entry and its icon, and starts it.
+**Build and install** on Linux itself, not WSL: `./install.sh` (or `./install.sh --startup` to also start it at login). It runs `wails3 build`, which needs Go, Node.js/npm, the `wails3` CLI, a C compiler and the GTK 4, WebKitGTK 6.0 and X11 development files (Debian/Ubuntu: `sudo apt install build-essential libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev`). It installs `~/.local/bin/pctemp`, a *PC Temp* menu entry and its icon, and starts it.
 
 Run from WSL, `./install.sh` always does the Windows install instead: WSL has no real hardware sensors, so a Linux build there would show nothing useful.
 
 To uninstall: `~/.local/bin/pctemp`, `~/.local/share/applications/pctemp.desktop`, `~/.config/autostart/pctemp.desktop`, `~/.local/share/icons/hicolor/256x256/apps/pctemp.png` and the settings in `~/.config/PcTemp`.
 
-Under Wayland, the desktop decides where windows go, so the mini bar may not stay where you drag it or stay on top; under X11 it behaves as on Windows.
+Under Wayland, PC Temp runs through XWayland (as an X11 app), because Wails can only keep a window on top or move it with X11 calls; start it with `GDK_BACKEND=wayland` to run it natively instead. While *Always on top* is on, the mini bar is an override-redirect window: the desktop doesn't manage it, so it can sit anywhere, over GNOME's top bar too, and stays above everything, fullscreen apps included. PC Temp drags it itself, and Alt+F4 doesn't reach it: use *Exit*, or turn *Always on top* off to make it an ordinary window again.
 
 ## Set up LibreHardwareMonitor
 
@@ -85,6 +86,7 @@ Under Wayland, the desktop decides where windows go, so the mini bar may not sta
 - **Proc**: the 60 busiest processes; click a column heading to sort. CPU% is a share of the whole machine, like btop. **Expand** (on the box's border) fills the window with the list; Esc goes back. Click a process for its path, command line, user, parent, threads and start time, and **End process** (click twice) to kill it. This app and system processes can't be ended; other users' processes need PC Temp to run as administrator (root on Linux).
 - Point at a graph to see the value at that moment.
 - **Mini bar** in the top-right collapses the dashboard into the mini bar.
+- The **gear** next to it opens the settings: *Always on top*, the shape, the readings, and **time zones**. Click the search box for a list of every time zone that narrows as you type (cities, regions and names such as *Pacific* or *IST*); each one added gets a short label you can change, shows on the mini bar after the other readings and next to the dashboard's clock, and is saved in `clocks.txt` next to `pos.txt`.
 
 ### Mini bar
 
@@ -92,10 +94,10 @@ Under Wayland, the desktop decides where windows go, so the mini bar may not sta
 Everything works as in the Rust version:
 
 - A single row 26 px high, 78 px wide per reading plus 8 px (CPU and GPU: 164 px), scaled with your display. When it grows it slides left rather than run off the screen.
-- **Drag** anywhere to move it; the position is saved in `%APPDATA%\PcTemp\pos.txt`.
-- **Right-click** for *Open dashboard* (expands back into the dashboard), *Start LibreHardwareMonitor*, *Locate LibreHardwareMonitor…*, *Always on top*, *Show*, *Shape*, *Check for updates…* and *Exit*.
-- **Show** picks the readings (CPU/GPU temperature, CPU/GPU load, memory, disk free, disk temperature, battery, network download, local time, UTC), with the same labels, thresholds and colours. A reading your PC doesn't have is skipped; the last ticked one can't be unticked.
-- **Shape**: *Single row*, *Cat*, *Oval*, *Flame*, *Heart*, *Skunk*, *Rounded rectangle*.
+- **Drag** anywhere to move it; the position is saved in `%APPDATA%\PcTemp\pos.txt`. **Double-click** it to open the dashboard.
+- **Right-click** for *Open dashboard* (expands back into the dashboard), *Start LibreHardwareMonitor*, *Locate LibreHardwareMonitor…*, *Always on top*, *Show*, *Shape*, *Settings…*, *Check for updates…* and *Exit*.
+- **Show** picks the readings (CPU/GPU temperature, CPU/GPU load, memory, disk free, disk temperature, battery, network download, local time, UTC, date, fan speed), with the same labels, thresholds and colours. The date shows the weekday and day (`THU 17`). A reading your PC doesn't have is skipped; the last ticked one can't be unticked. Time zones from the settings come after the ticked readings.
+- **Shape**: the single-row looks *Single row*, *Rounded rectangle*, *Arrows*, *Chevron*, *Slants* and *Tab*, and under *Fancy shapes* *Cat*, *Oval*, *Flame*, *Heart* and *Skunk*.
 - Temperature colours fade green → amber → red: CPU 60/70/85 °C, GPU 55/65/80 °C.
 - `LHM: no data` when LHM's web server can't be reached, `--` for a sensor it can't find. The clocks keep going without LHM.
 
