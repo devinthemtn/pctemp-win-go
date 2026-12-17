@@ -32,11 +32,51 @@ const (
 	Skunk
 	// Rounded is the single row with much rounder corners.
 	Rounded
+	// The single row with shaped ends: pointed out at both ends (< >),
+	// pointing right (> >), slanted alike (/ /), and narrower at the
+	// bottom, like a tab hanging from the top of the screen (\ /).
+	Arrows
+	Chevron
+	Slants
+	Tab
 	styleCount
 )
 
-// AllStyles lists every style in menu order.
-var AllStyles = []Style{Row, Cat, Oval, Flame, Heart, Skunk, Rounded}
+// AllStyles lists every style in menu order: the single-row looks, then the
+// fancy shapes (one outline per reading).
+var AllStyles = []Style{Row, Rounded, Arrows, Chevron, Slants, Tab, Cat, Oval, Flame, Heart, Skunk}
+
+// Fancy is set for the shapes with one outline per reading, which the menu
+// keeps in a submenu of their own.
+func (s Style) Fancy() bool { return s.Outline() != nil }
+
+// Edge names a single-row style's shaped ends for the page ("" for the
+// square or rounded row).
+func (s Style) Edge() string {
+	switch s {
+	case Arrows:
+		return "arrows"
+	case Chevron:
+		return "chevron"
+	case Slants:
+		return "slants"
+	case Tab:
+		return "tab"
+	}
+	return ""
+}
+
+// RowCap is how far each shaped end reaches past the row's square ends,
+// in 96-DPI pixels: the arrows' points stick out half the row's height.
+func (s Style) RowCap() int {
+	switch s {
+	case Arrows, Chevron:
+		return RowH / 2
+	case Slants, Tab:
+		return 10
+	}
+	return 0
+}
 
 // ID is the style's number in pos.txt.
 func (s Style) ID() int { return int(s) }
@@ -51,7 +91,8 @@ func StyleFromID(id int) Style {
 
 // MenuName is the Shape menu's text for the style.
 func (s Style) MenuName() string {
-	return [...]string{"Single row", "Cat", "Oval", "Flame", "Heart", "Skunk", "Rounded rectangle"}[s]
+	return [...]string{"Single row", "Cat", "Oval", "Flame", "Heart", "Skunk", "Rounded rectangle",
+		"Arrows", "Chevron", "Slants", "Tab"}[s]
 }
 
 // Outline is nil for the row styles.
@@ -282,5 +323,5 @@ func WindowSize(s Style, n int) (w, h int) {
 	if o := s.Outline(); o != nil {
 		return n*o.W + (n-1)*ShapeGap, o.H
 	}
-	return 2*RowPad + n*RowColW + (n-1)*RowGap, RowH
+	return 2*RowPad + 2*s.RowCap() + n*RowColW + (n-1)*RowGap, RowH
 }

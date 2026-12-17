@@ -14,9 +14,34 @@ import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 export const DashAction = "dash:action";
 
 /**
+ * Name of the custom event "dash:open-settings".
+ */
+export const DashOpenSettings = "dash:open-settings";
+
+/**
+ * Name of the custom event "dash:settings".
+ */
+export const DashSettings = "dash:settings";
+
+/**
+ * Name of the custom event "dash:settings-set".
+ */
+export const DashSettingsSet = "dash:settings-set";
+
+/**
  * Name of the custom event "dash:view".
  */
 export const DashView = "dash:view";
+
+/**
+ * Name of the custom event "pctemp:drag".
+ */
+export const PctempDrag = "pctemp:drag";
+
+/**
+ * Name of the custom event "pctemp:open-dashboard".
+ */
+export const PctempOpenDashboard = "pctemp:open-dashboard";
 
 /**
  * Name of the custom event "pctemp:ready".

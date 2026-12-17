@@ -24,9 +24,12 @@ interface Shape {
 }
 
 interface View {
-    style: "row" | "rounded" | "shape";
+    style: "row" | "rounded" | "edged" | "shape";
     cells: Cell[];
     shape?: Shape;
+    // The edged row's ends and how far they reach past it, in pixels.
+    edge?: "arrows" | "chevron" | "slants" | "tab";
+    cap?: number;
 }
 
 const ROW_COL = 70;
@@ -95,10 +98,59 @@ function renderShapes(cells: Cell[], s: Shape): Node[] {
     });
 }
 
-function render(v: View) {
-    root.className = v.style;
-    root.replaceChildren(...(v.style === "shape" && v.shape ? renderShapes(v.cells, v.shape) : renderRow(v.cells)));
+// ---------- the single row with shaped ends ----------
+
+/** The outline's corners for a w by h row whose ends reach c past its columns. */
+function edgePoints(edge: View["edge"], w: number, h: number, c: number): [number, number][] {
+    const m = h / 2;
+    switch (edge) {
+        case "arrows": return [[c, 0], [w - c, 0], [w, m], [w - c, h], [c, h], [0, m]];
+        case "chevron": return [[0, 0], [w - c, 0], [w, m], [w - c, h], [0, h], [c, m]];
+        case "slants": return [[c, 0], [w, 0], [w - c, h], [0, h]];
+        default: return [[0, 0], [w, 0], [w - c, h], [c, h]]; // tab
+    }
 }
+
+let edged: { edge: View["edge"]; cap: number } | null = null;
+
+/** Draws the edged row's outline to fit the window (again when it resizes). */
+function drawEdge() {
+    const svg = root.querySelector<SVGSVGElement>(":scope > svg.edge");
+    if (!edged || !svg) return;
+    const w = root.clientWidth, h = root.clientHeight;
+    // Inset half the 1px stroke so it isn't cut off at the window's edge.
+    const s = 0.5, sx = (w - 1) / w, sy = (h - 1) / h;
+    const pts = edgePoints(edged.edge, w, h, edged.cap).map(([x, y]) => `${(x * sx + s).toFixed(2)},${(y * sy + s).toFixed(2)}`);
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    svg.querySelector("polygon")!.setAttribute("points", pts.join(" "));
+}
+
+function edgeOutline(): SVGSVGElement {
+    const svg = document.createElementNS(SVG, "svg");
+    svg.classList.add("edge");
+    svg.append(document.createElementNS(SVG, "polygon"));
+    return svg;
+}
+
+new ResizeObserver(drawEdge).observe(root);
+
+function render(v: View) {
+    root.className = v.style === "edged" ? `row edged ${v.edge}` : v.style;
+    edged = v.style === "edged" ? {edge: v.edge, cap: v.cap ?? 0} : null;
+    root.style.setProperty("--row-cap", `${edged?.cap ?? 0}px`);
+    const body = v.style === "shape" && v.shape ? renderShapes(v.cells, v.shape) : renderRow(v.cells);
+    root.replaceChildren(...(edged ? [edgeOutline(), ...body] : body));
+    drawEdge();
+}
+
+// The Go side moves the window itself when the window manager can't (Linux
+// mini bar over the top bar); elsewhere it ignores this and Wails drags.
+document.addEventListener("mousedown", (e) => {
+    if (e.button === 0) void Events.Emit("pctemp:drag", "");
+});
+document.addEventListener("dblclick", (e) => {
+    if (e.button === 0) void Events.Emit("pctemp:open-dashboard", "");
+});
 
 Events.On("pctemp:view", (ev) => render(ev.data as View));
 // Ask for the first view now that we're listening.

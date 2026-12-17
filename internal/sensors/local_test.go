@@ -107,3 +107,24 @@ func TestParseNvidiaSMI(t *testing.T) {
 		t.Errorf("empty output gave %v %v", temp, load)
 	}
 }
+
+func TestFanRPM(t *testing.T) {
+	fsys := fstest.MapFS{
+		"class/hwmon/hwmon0/name":       file("nct6798"),
+		"class/hwmon/hwmon0/fan1_input": file("0"), // header with nothing plugged in
+		"class/hwmon/hwmon0/fan2_input": file("1180"),
+		"class/hwmon/hwmon1/name":       file("amdgpu"),
+		"class/hwmon/hwmon1/fan1_input": file("1650"),
+		"class/hwmon/hwmon1/fan1_max":   file("3500"),
+	}
+	if got := readSysfs(fsys).FanRPM; got == nil || *got != 1650 {
+		t.Errorf("fan = %v, want 1650", val(got))
+	}
+	stopped := fstest.MapFS{
+		"class/hwmon/hwmon0/name":       file("nct6798"),
+		"class/hwmon/hwmon0/fan1_input": file("0"),
+	}
+	if got := fanRPM(stopped); got != nil {
+		t.Errorf("stopped fan = %v, want none", *got)
+	}
+}
