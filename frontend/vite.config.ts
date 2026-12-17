@@ -8,5 +8,11 @@ export default defineConfig({
     port: Number(process.env.WAILS_VITE_PORT) || 9245,
     strictPort: true,
   },
+  build: {
+    rollupOptions: {
+      // index.html is the mini bar, dashboard.html the dashboard window.
+      input: { main: "index.html", dashboard: "dashboard.html" },
+    },
+  },
   plugins: [wails("./bindings")],
 });

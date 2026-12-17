@@ -8,10 +8,15 @@ import type { Events } from "@wailsio/runtime";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import type * as main$0 from "../../../../../pctemp/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import type * as dash$0 from "../../../../../pctemp/internal/dash/models.js";
 
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
+            "dash:action": string;
+            "dash:view": dash$0.View;
             "pctemp:ready": string;
             "pctemp:view": main$0.View;
         }
