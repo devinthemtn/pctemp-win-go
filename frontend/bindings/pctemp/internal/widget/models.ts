@@ -10,3 +10,12 @@ export interface Box {
     "R": number;
     "B": number;
 }
+
+/**
+ * Zone is an extra clock on the mini bar: an IANA time zone such as
+ * Europe/London, and the short label shown with it.
+ */
+export interface Zone {
+    "zone": string;
+    "label": string;
+}

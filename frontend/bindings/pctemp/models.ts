@@ -42,13 +42,44 @@ export interface ShapeView {
  */
 export interface View {
     /**
-     * row, rounded or shape
+     * row, rounded, edged or shape
      */
     "style": string;
     "cells": CellView[] | null;
 
     /**
+     * Set for the edged style: which ends (arrows, chevron, slants, tab) and
+     * how far they reach past the row, in pixels.
+     */
+    "edge"?: string;
+    "cap"?: number;
+
+    /**
      * Set for the shape style.
      */
     "shape"?: ShapeView | null;
+}
+
+export interface metricOption {
+    "bit": number;
+    "name": string;
+}
+
+/**
+ * settingsView is what the settings panel shows: the choices and the options.
+ */
+export interface settingsView {
+    "topmost": boolean;
+    "style": number;
+    "shown": number;
+    "zones": widget$0.Zone[] | null;
+    "styles": styleOption[] | null;
+    "metrics": metricOption[] | null;
+    "maxLabel": number;
+}
+
+export interface styleOption {
+    "id": number;
+    "name": string;
+    "fancy": boolean;
 }

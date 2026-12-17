@@ -25,6 +25,8 @@ type Readings struct {
 	DiskFree *float64
 	// Bytes per second, busiest network adapter.
 	NetDown *float64
+	// The fastest fan, in RPM.
+	FanRPM *float64
 }
 
 // Shared holds the latest readings; nil means LHM is not reachable.
@@ -208,6 +210,11 @@ cpu:
 			if r.NetDown == nil || s.value > *r.NetDown {
 				r.NetDown = ptr(s.value)
 			}
+		}
+	}
+	for _, s := range sensors {
+		if s.is("Fan") && s.value > 0 && (r.FanRPM == nil || s.value > *r.FanRPM) {
+			r.FanRPM = ptr(s.value)
 		}
 	}
 	return r

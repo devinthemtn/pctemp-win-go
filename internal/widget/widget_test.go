@@ -111,7 +111,8 @@ func TestStyleIDsRoundTrip(t *testing.T) {
 
 func TestMetricBitsAreStable(t *testing.T) {
 	// Saved in pos.txt: CPU and GPU temperature must stay the two lowest bits.
-	if CPUTemp.Bit()|GPUTemp.Bit() != DefaultShown || NetDown.Bit() != 1<<8 {
+	if CPUTemp.Bit()|GPUTemp.Bit() != DefaultShown || NetDown.Bit() != 1<<8 ||
+		UTCTime.Bit() != 1<<10 || DateMetric.Bit() != 1<<11 || FanSpeed.Bit() != 1<<12 {
 		t.Error("bits moved")
 	}
 }
@@ -136,7 +137,8 @@ func TestCellsFollowTheTicksAndSkipMissingReadings(t *testing.T) {
 	// No GPU on this PC: the GPU column is left out, CPU stays.
 	check(Cells(DefaultShown, r, clock), "CPU")
 	all := uint32(1)<<len(AllMetrics) - 1
-	check(Cells(all, r, clock), "CPU", "LOAD", "RAM", "FREE", "DISK", "BAT", "NET", "TIME", "UTC")
+	// No fan either; the date (empty clock: no weekday yet) labels itself DATE.
+	check(Cells(all, r, clock), "CPU", "LOAD", "RAM", "FREE", "DISK", "BAT", "NET", "TIME", "UTC", "DATE")
 	// CPU temperature shows "--" without a reading; others disappear.
 	empty := &sensors.Readings{}
 	if got := Cells(DefaultShown, empty, clock); !reflect.DeepEqual(got, []Cell{{Label: "CPU"}}) {
@@ -145,7 +147,7 @@ func TestCellsFollowTheTicksAndSkipMissingReadings(t *testing.T) {
 	// Only missing readings ticked: still one cell, never an empty widget.
 	check(Cells(GPULoad.Bit(), empty, clock), "GPU%")
 	// Without LHM the clocks still show, after the LHM cell.
-	check(Cells(all, nil, clock), "LHM", "TIME", "UTC")
+	check(Cells(all, nil, clock), "LHM", "TIME", "UTC", "DATE")
 	check(Cells(DefaultShown, nil, clock), "LHM")
 }
 
@@ -281,5 +283,33 @@ func TestPathIsSVG(t *testing.T) {
 	}
 	if p := CatOutline.Path(); p[:11] != "M512 846C33" || p[len(p)-1] != 'Z' {
 		t.Errorf("cat path = %s", p)
+	}
+}
+
+func TestDateAndFan(t *testing.T) {
+	clock := Clock{UTC: 8 * 60, Weekday: "THU", Day: 17, Zones: []ZoneTime{{"NY", 3 * 60}}}
+	want := []string{"UTC", "THU", "NY"}
+	// The date needs no sensor, so it shows without LHM too; zones stay last.
+	if got := labels(Cells(UTCTime.Bit()|DateMetric.Bit(), nil, clock))[1:]; !reflect.DeepEqual(got, want) {
+		t.Errorf("no LHM: %v", got)
+	}
+	cells := Cells(DateMetric.Bit(), readings(), clock)
+	if cells[0] != (Cell{"THU", true, "17", FgPlain}) {
+		t.Errorf("%+v", cells[0])
+	}
+
+	r := readings()
+	if got := labels(Cells(FanSpeed.Bit()|CPUTemp.Bit(), r, clock)); !reflect.DeepEqual(got, []string{"CPU", "NY"}) {
+		t.Errorf("no fan: %v", got)
+	}
+	rpm := 1234.0
+	r.FanRPM = &rpm
+	if got := Cells(FanSpeed.Bit(), r, Clock{}); got[0] != (Cell{"FAN", true, "1234", FgPlain}) {
+		t.Errorf("%+v", got)
+	}
+	for v, want := range map[float64]string{850: "850", 1234: "1234", 9999: "9999", 12345: "12k"} {
+		if got := FormatRPM(v); got != want {
+			t.Errorf("FormatRPM(%v) = %q, want %q", v, got, want)
+		}
 	}
 }

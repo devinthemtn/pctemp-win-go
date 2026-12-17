@@ -18,7 +18,7 @@ const (
 	// eventDashView carries a dash.View to the dashboard page.
 	eventDashView = "dash:view"
 	// eventDashAction is sent by the dashboard page: ready, mini-bar, start-lhm,
-	// proc-info:<pid> and proc-kill:<pid>.
+	// settings, proc-info:<pid> and proc-kill:<pid>.
 	eventDashAction = "dash:action"
 	// eventProcInfo answers proc-info with a dash.ProcInfo.
 	eventProcInfo = "dash:proc-info"
@@ -84,6 +84,8 @@ func (a *App) newDashWindow() {
 			a.switchTo(true)
 		case "start-lhm":
 			a.startLHM()
+		case "settings":
+			a.sendSettings()
 		default:
 			a.procAction(e.Data)
 		}
@@ -135,6 +137,9 @@ func (a *App) dashReady() {
 		a.showDash()
 	}
 	a.app.Event.Emit(eventDashView, a.collector.View(a.shared.Get()))
+	if first && a.openSettingsAtStart {
+		a.app.Event.Emit(eventOpenSettings, "")
+	}
 }
 
 // placeDash puts the dashboard where it was last time, if that is still on a
@@ -196,6 +201,8 @@ func (a *App) switchTo(toBar bool) {
 
 // barReady runs when the mini bar's page first asks for a view.
 func (a *App) barReady() {
+	clearBackground(a.win)
+	a.applyOverride()
 	w := &a.wins
 	w.mu.Lock()
 	w.barReady = true
@@ -203,6 +210,26 @@ func (a *App) barReady() {
 	w.mu.Unlock()
 	if open {
 		a.showBar()
+	}
+}
+
+// applyOverride makes the mini bar an override-redirect window on Linux/X11
+// while it is always on top, so it can sit over GNOME's top bar, and a normal
+// window otherwise. Elsewhere it does nothing. The window is hidden for the
+// change and shown again where it was.
+func (a *App) applyOverride() {
+	a.mu.Lock()
+	on := a.topmost
+	a.mu.Unlock()
+	shown := a.win.IsVisible()
+	b := a.win.PhysicalBounds()
+	if shown {
+		a.win.Hide()
+	}
+	setOverride(a.win, on)
+	if shown {
+		a.win.Show()
+		a.win.SetPhysicalBounds(b)
 	}
 }
 
