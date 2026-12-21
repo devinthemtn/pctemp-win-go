@@ -49,6 +49,13 @@ install_linux() {
     mkdir -p "$bin_dir" "$apps" "$icon_dir"
     install -m 755 bin/pctemp "$exe"
     install -m 644 build/appicon.png "$icon_dir/pctemp.png"
+    # An icon cache older than the new icon hides it. Touching the theme folder marks the
+    # cache as out of date; then rebuild it if there is one.
+    local theme_dir="$HOME/.local/share/icons/hicolor"
+    touch "$theme_dir"
+    if [[ -e "$theme_dir/icon-theme.cache" ]] && command -v gtk-update-icon-cache >/dev/null; then
+        gtk-update-icon-cache -q -f -t "$theme_dir" || true
+    fi
     echo "Installed $exe"
 
     # 4. Menu entry, and a login entry if asked.
