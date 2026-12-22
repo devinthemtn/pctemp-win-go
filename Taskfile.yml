@@ -20,9 +20,26 @@ includes:
 
 tasks:
   build:
-    summary: Builds the application
+    desc: Builds the application for this OS (or GOOS=...)
     cmds:
       - task: "{{.GOOS}}:build"
+
+  # Needs no extra toolchain: WebView2 takes no cgo.
+  build-windows:
+    desc: Builds bin/pctemp.exe
+    cmds:
+      - task: windows:build
+
+  # install.sh does the building and installing. In WSL that is the Windows
+  # program only: WSL has no hardware sensors for a Linux build to read.
+  install:
+    desc: Builds, installs and starts PC Temp (in WSL, the Windows program plus a pctemp-win command); STARTUP=true also starts it at login
+    platforms: [linux]
+    cmds:
+      # Rings the terminal bell when the install ends, whether it succeeded or
+      # failed; skip it with `task install BELL=false`.
+      - defer: '{{if ne (.BELL | default "true") "false"}}printf "\a"{{end}}'
+      - ./install.sh{{if eq (.STARTUP | default "false") "true"}} --startup{{end}}
 
   package:
     summary: Packages a production build of the application

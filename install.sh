@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build PC Temp (Go/Wails) and install it for the current user.
+# Build PC Temp (Go/Wails) and install it for the current user. `task install` runs this.
 #
 # From WSL it builds and installs the Windows program (WSL itself has no real
 # hardware sensors, so no Linux build is made there):
 #   ./install.sh            build, copy to %LOCALAPPDATA%\Programs\PcTempGo, add Start Menu
-#                           and Desktop shortcuts ("PC Temp (Go)"), start it
+#                           and Desktop shortcuts ("PC Temp (Go)") and ~/.local/bin/pctemp-win, start it
 #   ./install.sh --startup  also add a shortcut so it starts with Windows
 #
 # On Linux (not WSL) it builds the Linux program:
@@ -25,12 +25,12 @@ is_wsl() {
 }
 
 install_linux() {
-    # 1. Build (needs Go, Node/npm, the wails3 CLI, a C compiler and GTK 3 + WebKitGTK 4.1).
+    # 1. Build (needs Go, Node/npm, the wails3 CLI, a C compiler and GTK 4 + WebKitGTK 6.0).
     if ! wails3 build; then
         echo >&2 "Build failed. Linux builds need a C compiler and the GTK/WebKit development files:"
-        echo >&2 "  Debian/Ubuntu: sudo apt install build-essential libgtk-3-dev libwebkit2gtk-4.1-dev"
-        echo >&2 "  Fedora:        sudo dnf install gcc gtk3-devel webkit2gtk4.1-devel"
-        echo >&2 "  Arch:          sudo pacman -S base-devel gtk3 webkit2gtk-4.1"
+        echo >&2 "  Debian/Ubuntu: sudo apt install build-essential libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev"
+        echo >&2 "  Fedora:        sudo dnf install gcc gtk4-devel webkitgtk6.0-devel libX11-devel"
+        echo >&2 "  Arch:          sudo pacman -S base-devel gtk4 webkitgtk-6.0 libx11"
         exit 1
     fi
 
@@ -114,7 +114,18 @@ install_windows() {
     shortcut Desktop Desktop
     if (( startup )); then shortcut Startup startup; fi
 
-    # 5. Start it.
+    # 5. pctemp-win, to start it from the WSL shell without holding the shell.
+    mkdir -p "$HOME/.local/bin"
+    cat >"$HOME/.local/bin/pctemp-win" <<WRAPPER
+#!/usr/bin/env bash
+# Starts the Windows PC Temp from WSL. Written by pctemp-win-go's install.sh.
+nohup "$dest/pctemp.exe" "\$@" >/dev/null 2>&1 &
+disown
+WRAPPER
+    chmod 755 "$HOME/.local/bin/pctemp-win"
+    echo "Installed ~/.local/bin/pctemp-win, which starts it from WSL."
+
+    # 6. Start it.
     powershell.exe -NoProfile -Command "Start-Process '$win_exe'" </dev/null >/dev/null 2>&1
     echo "Started PC Temp. It needs LibreHardwareMonitor's web server (Options > Remote Web Server > Run) for readings."
 }

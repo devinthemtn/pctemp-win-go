@@ -32,8 +32,10 @@ Go decides everything (what to show, colours, window size); the page only lays i
 From WSL or Linux, cross-compiled for Windows. Needs Go (1.26, fetched automatically by the `go` command), Node.js/npm and the Wails v3 CLI (`go install github.com/wailsapp/wails/v3/cmd/wails3@latest`).
 
 ```sh
-wails3 build GOOS=windows
+task build-windows
 ```
+
+(`wails3 task` works in place of `task` if you don't have [go-task](https://taskfile.dev).)
 
 The program is `bin/pctemp.exe`, a single file. It needs the WebView2 runtime, which Windows 10 and 11 already have.
 
@@ -41,11 +43,17 @@ Tests (pure Go, run anywhere): `go test ./internal/...`
 
 ## Install
 
-`./install.sh` builds it, copies it to `%LOCALAPPDATA%\Programs\PcTempGo`, adds *PC Temp (Go)* shortcuts to the Start Menu and Desktop, and starts it; `./install.sh --startup` also adds a Startup shortcut. If LHM uses a port other than 8085, add it after the path in the shortcut: `...\pctemp.exe 9000`.
+From WSL:
+
+```sh
+task install                 # STARTUP=true also starts it with Windows, BELL=false skips the bell at the end
+```
+
+This builds it, copies it to `%LOCALAPPDATA%\Programs\PcTempGo`, adds *PC Temp (Go)* shortcuts to the Start Menu and Desktop, installs `~/.local/bin/pctemp-win` to start it from the WSL shell, and starts it. Run it again to update. It runs `./install.sh`, which also works on its own (`--startup` for the Startup shortcut). If LHM uses a port other than 8085, add it after the path in the shortcut: `...\pctemp.exe 9000`.
 
 PC Temp opens on the dashboard. To open on the mini bar instead, add `--mini` the same way: `...\pctemp.exe --mini` (or `...\pctemp.exe 9000 --mini`); `--settings` opens the dashboard with its settings panel open.
 
-To uninstall, delete the `PcTempGo` folder, its *PC Temp (Go)* shortcuts (Start Menu, Desktop, Startup), `%APPDATA%\PcTemp` (the saved settings, shared with the Rust version) and `%APPDATA%\pctemp.exe` (WebView2's cache).
+To uninstall, delete the `PcTempGo` folder, its *PC Temp (Go)* shortcuts (Start Menu, Desktop, Startup), `%APPDATA%\PcTemp` (the saved settings, shared with the Rust version), `%APPDATA%\pctemp.exe` (WebView2's cache) and `~/.local/bin/pctemp-win` in WSL.
 
 ## Linux
 
@@ -62,9 +70,9 @@ The same program builds for Linux. LibreHardwareMonitor doesn't exist there, so 
 
 A reading the PC doesn't have shows `--`. The LibreHardwareMonitor and *Check for updates…* menu items are left out on Linux (releases only carry `pctemp.exe`).
 
-**Build and install** on Linux itself, not WSL: `./install.sh` (or `./install.sh --startup` to also start it at login). It runs `wails3 build`, which needs Go, Node.js/npm, the `wails3` CLI, a C compiler and the GTK 4, WebKitGTK 6.0 and X11 development files (Debian/Ubuntu: `sudo apt install build-essential libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev`). It installs `~/.local/bin/pctemp`, a *PC Temp* menu entry and its icon, and starts it.
+**Build and install** on Linux itself, not WSL: `task install` (or `task install STARTUP=true` to also start it at login). It runs `wails3 build`, which needs Go, Node.js/npm, the `wails3` CLI, a C compiler and the GTK 4, WebKitGTK 6.0 and X11 development files (Debian/Ubuntu: `sudo apt install build-essential libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev`). It installs `~/.local/bin/pctemp`, a *PC Temp* menu entry and its icon, and starts it.
 
-Run from WSL, `./install.sh` always does the Windows install instead: WSL has no real hardware sensors, so a Linux build there would show nothing useful.
+Run from WSL, `task install` always does the Windows install instead: WSL has no real hardware sensors, so a Linux build there would show nothing useful.
 
 To uninstall: `~/.local/bin/pctemp`, `~/.local/share/applications/pctemp.desktop`, `~/.config/autostart/pctemp.desktop`, `~/.local/share/icons/hicolor/256x256/apps/pctemp.png` and the settings in `~/.config/PcTemp`.
 
